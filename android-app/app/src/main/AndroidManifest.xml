@@ -25,6 +25,13 @@
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"
         tools:ignore="QueryAllPackagesPermission" />
 
+    <!-- CloseApp -->
+    <uses-permission android:name="android.permission.KILL_BACKGROUND_PROCESSES" />
+    <!-- TEMPORARY DIAGNOSTIC (2026-09-15): probing whether this signature-level
+         permission is actually usable by a sideloaded app - see ActionExecutor. -->
+    <uses-permission android:name="android.permission.FORCE_STOP_PACKAGES"
+        tools:ignore="ProtectedPermissions" />
+
     <application
         android:allowBackup="true"
         android:icon="@android:drawable/sym_def_app_icon"
@@ -44,18 +51,6 @@
         <activity
             android:name=".ui.SettingsActivity"
             android:exported="false" />
-
-        <service
-            android:name=".accessibility.CloseAppAccessibilityService"
-            android:exported="false"
-            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
-            <intent-filter>
-                <action android:name="android.accessibilityservice.AccessibilityService" />
-            </intent-filter>
-            <meta-data
-                android:name="android.accessibilityservice"
-                android:resource="@xml/accessibility_service_config" />
-        </service>
 
         <receiver
             android:name=".reminder.ReminderReceiver"

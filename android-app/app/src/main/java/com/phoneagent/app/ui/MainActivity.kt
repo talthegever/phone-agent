@@ -1,7 +1,10 @@
 package com.phoneagent.app.ui
 
+import android.app.AlertDialog
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import android.util.Log
 import android.view.View
 import androidx.activity.result.contract.ActivityResultContracts
@@ -10,6 +13,7 @@ import androidx.lifecycle.lifecycleScope
 import com.phoneagent.app.action.ActionExecutor
 import com.phoneagent.app.action.ExecutionResult
 import com.phoneagent.app.databinding.ActivityMainBinding
+import com.phoneagent.app.intent.ActionIntent
 import com.phoneagent.app.intent.IntentMapper
 import com.phoneagent.app.network.BrainClient
 import com.phoneagent.app.permissions.PermissionManager
@@ -31,7 +35,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var executor: ActionExecutor
 
     private val permissionLauncher =
-        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+            promptForMissingSpecialPermissions()
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -58,10 +64,49 @@ class MainActivity : AppCompatActivity() {
             startActivity(Intent(this, SettingsActivity::class.java))
         }
 
+        // Ask for everything the fixed v1 action set can possibly need up
+        // front, on first open - not lazily when a command happens to fail.
+        // Standard runtime permissions go through the system dialog first;
+        // exact alarms can't be requested that way, so it's chained as an
+        // explanatory prompt once the runtime dialog is out of the way.
         val missing = PermissionManager.missingPermissions(this)
         if (missing.isNotEmpty()) {
             permissionLauncher.launch(missing.toTypedArray())
+        } else {
+            promptForMissingSpecialPermissions()
         }
+    }
+
+    private data class SpecialPermissionPrompt(val title: String, val message: String, val settingsIntent: Intent)
+
+    private fun promptForMissingSpecialPermissions() {
+        val prompts = buildList {
+            if (!PermissionManager.canScheduleExactAlarms(this@MainActivity)) {
+                add(
+                    SpecialPermissionPrompt(
+                        title = "Exact alarms needed",
+                        message = "PhoneAgent needs \"Alarms & reminders\" access to fire CreateReminder " +
+                            "notifications on time.",
+                        settingsIntent = Intent(
+                            Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                            Uri.parse("package:$packageName"),
+                        ),
+                    ),
+                )
+            }
+        }
+        showPromptsSequentially(prompts)
+    }
+
+    private fun showPromptsSequentially(prompts: List<SpecialPermissionPrompt>) {
+        val prompt = prompts.firstOrNull() ?: return
+        AlertDialog.Builder(this)
+            .setTitle(prompt.title)
+            .setMessage(prompt.message)
+            .setPositiveButton("Open Settings") { _, _ -> startActivity(prompt.settingsIntent) }
+            .setNegativeButton("Later", null)
+            .setOnDismissListener { showPromptsSequentially(prompts.drop(1)) }
+            .show()
     }
 
     override fun onResume() {
@@ -100,16 +145,18 @@ class MainActivity : AppCompatActivity() {
         Log.d(TAG, "calling brain server at ${settings.serverHost}:${settings.serverPort}")
 
         lifecycleScope.launch {
+            var action: ActionIntent? = null
             val result = withContext(Dispatchers.IO) {
                 try {
                     val client = BrainClient(settings.serverHost, settings.serverPort)
                     val raw = client.parseIntent(text)
                     Log.d(TAG, "raw response: $raw")
 
-                    val action = IntentMapper.fromJson(raw)
-                    withContext(Dispatchers.Main) { appendLog("understood: $action") }
+                    val parsed = IntentMapper.fromJson(raw)
+                    action = parsed
+                    withContext(Dispatchers.Main) { appendLog("understood: $parsed") }
 
-                    executor.execute(action)
+                    executor.execute(parsed)
                 } catch (e: Exception) {
                     Log.e(TAG, "request failed", e)
                     ExecutionResult.Failure("couldn't reach the server (${e.message})")
@@ -118,12 +165,18 @@ class MainActivity : AppCompatActivity() {
 
             appendLog("did: ${result.message}")
 
-            // Deterministic failure handling: don't just drop a command we
-            // couldn't act on. Ask for clarification, and if the user was
-            // speaking, re-open the mic so a hands-free retry doesn't need a
-            // tap - matches the same fixed rule for every kind of Failure
-            // (unrecognized intent, no matching app/contact, etc.).
-            if (result is ExecutionResult.Failure) {
+            // "Could you say that again?" only makes sense when we genuinely
+            // didn't understand the command - the server was unreachable, or
+            // the model itself returned Unknown. Once the model correctly
+            // mapped the command to a real action (OpenApp, CloseApp, ...),
+            // any Failure from here on is an *execution* problem - missing
+            // permission, no matching app/contact, the CloseApp gesture
+            // couldn't find the app in Recents, etc. Repeating the exact
+            // same voice command changes nothing in those cases, so we show
+            // the reason (already in the "did:" line above) and stop,
+            // instead of re-prompting and re-opening the mic.
+            val commandWasUnderstood = action != null && action !is ActionIntent.Unknown
+            if (result is ExecutionResult.Failure && !commandWasUnderstood) {
                 appendLog("PhoneAgent: sorry, could you say that again?")
                 // Bounded: an unreachable server or a persistently
                 // unrecognized command must not re-trigger the mic forever.

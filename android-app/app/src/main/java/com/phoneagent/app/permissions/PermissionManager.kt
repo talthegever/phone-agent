@@ -2,13 +2,10 @@ package com.phoneagent.app.permissions
 
 import android.Manifest
 import android.app.AlarmManager
-import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
-import android.provider.Settings
 import androidx.core.content.ContextCompat
-import com.phoneagent.app.accessibility.CloseAppAccessibilityService
 
 /** Runtime permissions needed by the v1 action set (design.txt section 5). */
 object PermissionManager {
@@ -37,16 +34,5 @@ object PermissionManager {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
         val alarmManager = context.getSystemService(AlarmManager::class.java)
         return alarmManager.canScheduleExactAlarms()
-    }
-
-    fun isAccessibilityServiceEnabled(context: Context): Boolean {
-        val enabledServices = Settings.Secure.getString(
-            context.contentResolver,
-            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
-        ) ?: return false
-        // Settings.Secure stores fully-qualified component names
-        // ("pkg/pkg.ClassName"), not the manifest's shorthand ".ClassName".
-        val target = ComponentName(context, CloseAppAccessibilityService::class.java).flattenToString()
-        return enabledServices.split(':').any { it.equals(target, ignoreCase = true) }
     }
 }

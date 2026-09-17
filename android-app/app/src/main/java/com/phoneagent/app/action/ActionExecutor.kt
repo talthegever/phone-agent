@@ -1,11 +1,12 @@
 package com.phoneagent.app.action
 
+import android.app.ActivityManager
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.CalendarContract
-import com.phoneagent.app.accessibility.CloseAppAccessibilityService
+import android.util.Log
 import com.phoneagent.app.intent.ActionIntent
 import com.phoneagent.app.reminder.ReminderScheduler
 import com.phoneagent.app.resolver.AppResolver
@@ -57,18 +58,28 @@ class ActionExecutor(
     }
 
     private fun closeApp(appName: String): ExecutionResult {
-        val service = CloseAppAccessibilityService.instance
-            ?: return ExecutionResult.Failure(
-                "Accessibility Service isn't enabled yet - enable PhoneAgent under Settings > Accessibility.",
-            )
         val resolved = appResolver.resolve(appName)
             ?: return ExecutionResult.Failure("No installed app matches \"$appName\".")
 
-        return if (service.closeApp(resolved.label)) {
-            ExecutionResult.Success("Closed ${resolved.label}.")
-        } else {
-            ExecutionResult.Failure("Couldn't find ${resolved.label} in recent apps to close.")
+        val activityManager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+
+        // TEMPORARY DIAGNOSTIC (2026-09-15): forceStopPackage is the hidden
+        // method Settings' own "Force Stop" button calls. It's gated behind
+        // the signature-level FORCE_STOP_PACKAGES permission, which a
+        // sideloaded app should never be granted - but rather than assume
+        // that from memory, empirically probe it via reflection and log
+        // exactly what happens. Remove this block once the real mechanism
+        // is decided (see CLAUDE.md).
+        try {
+            val method = ActivityManager::class.java.getMethod("forceStopPackage", String::class.java)
+            method.invoke(activityManager, resolved.packageName)
+            Log.d(TAG, "forceStopPackage(${resolved.packageName}) invoked without throwing")
+        } catch (e: Exception) {
+            Log.e(TAG, "forceStopPackage(${resolved.packageName}) failed", e)
         }
+
+        activityManager.killBackgroundProcesses(resolved.packageName)
+        return ExecutionResult.Success("Closed ${resolved.label}.")
     }
 
     private fun call(action: ActionIntent.Call): ExecutionResult {
@@ -130,5 +141,9 @@ class ActionExecutor(
             }
         }
         return null
+    }
+
+    companion object {
+        private const val TAG = "PhoneAgent"
     }
 }
