@@ -15,7 +15,8 @@ HyperOS)**. Two halves:
 
 - **`android-app/`** (Kotlin) — owns the mic, the UI, and *all execution*.
 - **`brain-server/`** (Python/FastAPI on the user's PC) — owns *understanding
-  only*, via a local Ollama model. No cloud AI, no paid API.
+  only*. Since 2026-11-15 the model is a hosted one (Claude Haiku 5.5, see
+  decision 4); the original local Ollama model is still there behind a switch.
 
 The original motivation was reading messages off the screen. That's **v2** —
 v1 deliberately ships a small fixed action set first.
@@ -40,12 +41,23 @@ or phone number directly, or build an action dynamically from model output.
 Slot values are raw text (`"spotify"`); resolving that to a real package or
 contact happens **on-device** in `AppResolver`/`ContactResolver`.
 
-### 2. Failures ask for clarification; they never guess or silently drop
-Any `ExecutionResult.Failure` (including `Unknown`) prompts "could you say that
-again?" and, if the command was spoken, re-opens the mic — capped at 2 retries
-so an unreachable server can't loop forever. Added because the user watched a
-misunderstood command get silently dropped. Still deterministic: a fixed rule,
-not the model guessing.
+The hosted provider also sends a JSON schema with the request
+(`INTENT_SCHEMA` in `anthropic_client.py`). That narrows what the model can
+emit, but it is **not** one of the three gates and must not replace any of
+them — `schema.py` still decides.
+
+### 2. Not understood → ask again; understood but failed → say why and stop
+When a command was **not understood** — the model returned `Unknown`, or the
+server couldn't be reached — the app says "could you say that again?" and, if
+the command was spoken, re-opens the mic, capped at 2 retries so an unreachable
+server can't loop forever. Added because the user watched a misunderstood
+command get silently dropped.
+
+When the command **was** understood but execution failed (no matching app or
+contact, missing permission, a time already in the past, CloseApp), the app
+shows the reason and stops. Repeating the same sentence wouldn't change the
+outcome, so it doesn't re-open the mic. Both rules are fixed and deterministic;
+neither is the model guessing. Nothing is ever silently dropped.
 
 ### 3. Android's `SpeechRecognizer`, not Whisper — speed over multilingual
 **A full server-side faster-whisper pipeline was built, verified working, and
@@ -60,25 +72,59 @@ then reverted on 2026-09-11.** Don't rebuild it without new information.
 - Also built and reverted with it: a per-language setting + a "you're speaking
   a different language than configured, switch?" dialog. Same fate, same reason.
 
-### 4. Latency is an open problem, and model size is NOT the lever
-Currently **9–36s per command**, varying with complexity.
+### 4. Understanding runs on a hosted API; the local model is parked, not fixed
+On **2026-11-15** the user chose to stop fighting local-model latency and use a
+hosted API: **Claude Haiku 5.5** (`claude-haiku-5-5`) through the official
+`anthropic` SDK. This knowingly reverses the original "no cloud AI, no paid
+API" rule — command text (including contact names and reminder titles) now
+goes to Anthropic. The PC brain server stays; only the model call changed.
 
+- `BRAIN_PROVIDER` picks the provider: `anthropic` (default) or `ollama`.
+  `brain/model_client.py` is the seam; each provider is its own module.
+- The key lives in `brain-server/.env` (`ANTHROPIC_API_KEY`), which is
+  gitignored. Never commit it, print it, or paste it into a command.
+- On this model: no `temperature` (it's rejected), thinking is on by default
+  so the answer is read from the `text` block by type, and `effort` is `low`.
+- API latency and accuracy have **not been measured on this machine yet** as of
+  2026-11-15. `scripts/dev/eval-model.py` measures both; record the numbers
+  here once it has been run rather than assuming the win.
+
+The local path (`BRAIN_PROVIDER=ollama`) is unchanged and its problem is
+**unsolved, deliberately left alone**: 4–47s per command in the server logs,
+plus wrong relative times ("in 20 minutes" at 18:10 came back as 19:30).
 `qwen2.5:7b-instruct` → `qwen2.5:3b-instruct` was tried explicitly for speed and
-**measured to make no meaningful difference**. This box has no GPU, so the cost
-is CPU-bound token generation, which doesn't scale down with parameter count the
-way you'd hope. 7b is still on disk if you want to A/B accuracy.
-
-Don't propose "just use a smaller model" as if it's untested — it was tested.
-Untried levers: a much smaller model (1.5b/0.5b, real accuracy risk on a
-slot-extraction task), constraining `num_predict`, or a GPU.
-
-Cold-start *is* solved: the model is warmed at server startup and held with
-`keep_alive`, because a cold load (~60–100s) otherwise lands on the user's first
-command and blows past the phone's HTTP timeout.
+**measured to make no meaningful difference** — this box has no GPU, so the cost
+is CPU-bound token generation. Don't propose "just use a smaller model" as if
+it's untested. Untried levers, if the local path is ever revisited: a much
+smaller model (1.5b/0.5b, real accuracy risk), constraining `num_predict`, or a
+GPU. Its cold start *is* solved (warm-up at startup + `keep_alive`).
 
 ### 5. `Call` opens the dialer; it does not place calls
 `ACTION_DIAL`, not `ACTION_CALL` — the user confirms. Upgrading is a one-line
 change, deliberately deferred until trusted. Treat as a safety default.
+
+### 5b. `CloseApp` is recognised but deferred — it must not claim success
+"close chrome" is still understood as `CloseApp` (the intent stays in the
+schema and the sealed class), but execution returns a `Failure`: "Closing apps
+isn't supported yet." Decided 2026-11-15, to ship the other four actions first.
+
+History, so it isn't rediscovered:
+- A normal app cannot force-stop another app. `killBackgroundProcesses` only
+  touches background processes; `forceStopPackage` needs a signature-level
+  permission a sideloaded app is not granted.
+- An Accessibility Service that opened Recents and swiped the app's card away
+  was built as a first pass and then **removed** in commit `95353d3` (the
+  server log shows repeated "close chrome" attempts on 2026-09-14/15; what
+  they showed on the phone was not recorded). It is recoverable from
+  `95353d3^` (`accessibility/CloseAppAccessibilityService.kt`, its manifest
+  entry and `res/xml/accessibility_service_config.xml`).
+- `95353d3` replaced it with a reflection probe of `forceStopPackage` that
+  reported "Closed X" no matter what happened. Its on-device result was never
+  written down. That false success is why this is now an honest Failure.
+
+If CloseApp is picked up again, the accessibility route is the realistic one;
+it needs the service enabled by hand, and MIUI turns the global accessibility
+toggle off (without self-healing) whenever the app is force-stopped.
 
 ### 6. Build from the CLI with JDK 17 — not the bundled JBR, not the GUI
 Android Studio here bundles **JDK 25, which Gradle 8.9 rejects**. Use Eclipse
@@ -112,12 +158,12 @@ checks the pipe (server → Ollama → schema-valid JSON), nothing more.
 - **Wireless ADB ports change** whenever the toggle is touched, and the pairing
   port differs from the connect port. Pairing codes expire in ~1 minute — have
   the command ready *before* asking the user to open the dialog.
-- **`CloseApp` needs Accessibility Service enabled by hand** (Settings →
-  Accessibility → PhoneAgent). Android permits no silent self-enrollment. Its
-  recents-dismiss gesture logic is a **first pass, never run on-device** — expect
-  to tune it against MIUI's actual Recents UI.
+- **`CloseApp` is deferred** — see decision 5b for why and what was tried.
 - The phone's UI is in **Hebrew**; MIUI labels also drift between versions, so
-  give the user positional hints, not just exact label text.
+  give the user positional hints, not just exact label text. `SpeechModule`
+  pins the recognizer to `en-US` so recognition doesn't follow the device
+  locale (English-only is decision 3). Whether that pin actually changes the
+  transcripts on this phone is **not yet verified on-device**.
 - **Cleartext HTTP is blocked by default.** The manifest sets
   `usesCleartextTraffic="true"` on purpose — the LAN server has no TLS.
 
@@ -125,7 +171,14 @@ checks the pipe (server → Ollama → schema-valid JSON), nothing more.
 
 - **RAM is tight (16GB).** Background processes have been OOM-killed here.
   Resident Ollama models are the usual culprit — `ollama stop <model>` and
-  `./gradlew.bat --stop` free several GB.
+  `./gradlew.bat --stop` free several GB. With the default hosted provider
+  nothing needs to be resident, so Ollama can stay stopped.
+- Python deps: `.venv/Scripts/python.exe -m pip install -r requirements.txt`
+  from `brain-server/`. `requirements.txt` is tracked with `git add -f` (see
+  the `*.txt` note below).
+- `scripts/dev/`: `status.sh` (read-only state snapshot), `start-server.sh`,
+  `build-install.sh`, `eval-model.py` (model accuracy + latency on fixed
+  phrases; makes real, billed requests with the default provider).
 - Logs: the server writes a rotating **UTF-8** file (explicitly, or Windows
   mangles Hebrew into mojibake — there's a regression test). The app logs under
   logcat tag **`PhoneAgent`**.
@@ -135,9 +188,10 @@ checks the pipe (server → Ollama → schema-valid JSON), nothing more.
 
 - Lives in `talthegever/self-using-utils` under `ai/phone agent/`. The repo
   hosts unrelated projects too — **keep changes scoped to this folder**, and
-  never stage `ai/answerer/chatbots-keys.json` (secrets) or the nested repo
-  under `ai/answerer/si_answerer/`. Note the root `.gitignore` has `*.txt`,
-  which silently excludes `design.txt` — it's tracked via `git add -f`.
+  never stage `ai/answerer/chatbots-keys.json` (secrets), `brain-server/.env`
+  (the API key) or the nested repo under `ai/answerer/si_answerer/`. Note the
+  root `.gitignore` has `*.txt`, which silently excludes `design.txt` and
+  `brain-server/requirements.txt` — both are tracked via `git add -f`.
 - Routine local commits and pushes are pre-authorized; the standing limit is
   **don't delete anything already on the remote**.
 - A `scripts/hooks/pre-push` gate exists (runs both suites, only when a push

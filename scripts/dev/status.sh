@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Read-only snapshot of PhoneAgent's on-device/on-server state: adb
-# connection, brain server reachability, the USB reverse tunnel, and every
-# permission the v1 action set needs (runtime + the two special grants).
+# connection, brain server reachability and model credentials, the USB
+# reverse tunnel, and every permission the v1 action set needs (runtime +
+# the exact-alarm special grant).
 # Run this first whenever picking testing back up - nothing here changes
 # state. See CLAUDE.md's MIUI gotchas section for why each check exists.
 
@@ -14,12 +15,23 @@ echo "=== adb device ==="
 "$ADB" devices -l
 
 echo
-echo "=== brain server (http://127.0.0.1:8787/docs) ==="
-code=$(curl -s -m 3 -o /dev/null -w "%{http_code}" http://127.0.0.1:8787/docs)
-if [ "$code" = "200" ]; then
-    echo "reachable (HTTP $code)"
+echo "=== brain server (http://127.0.0.1:8787/health) ==="
+health=$(curl -s -m 3 http://127.0.0.1:8787/health)
+if [ -n "$health" ]; then
+    echo "reachable: $health"
 else
-    echo "NOT reachable (HTTP $code) - run start-server.sh"
+    echo "NOT reachable - run start-server.sh"
+fi
+
+echo
+echo "=== model credentials (brain-server/.env) ==="
+ENV_FILE="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/brain-server/.env"
+# Reports presence only - the key itself is never printed.
+if [ -f "$ENV_FILE" ] && grep -q -E '^ANTHROPIC_API_KEY=.+' "$ENV_FILE"; then
+    echo "ANTHROPIC_API_KEY is set"
+else
+    echo "ANTHROPIC_API_KEY is NOT set - copy .env.example to .env and fill it in"
+    echo "  (not needed when BRAIN_PROVIDER=ollama)"
 fi
 
 echo
@@ -39,18 +51,5 @@ echo
 echo "=== exact-alarm special permission (needed for CreateReminder) ==="
 "$ADB" shell cmd appops get "$PKG" SCHEDULE_EXACT_ALARM
 
-echo
-echo "=== accessibility (needed for CloseApp) ==="
-master=$("$ADB" shell settings get secure accessibility_enabled)
-echo "master toggle (accessibility_enabled): $master"
-if [ "$master" != "1" ]; then
-    echo "  ^ OFF. MIUI silently flips this to 0 if the app is force-stopped -"
-    echo "    it does NOT self-heal. Re-enable by hand: Settings > Accessibility >"
-    echo "    PhoneAgent, toggle off then on."
-fi
-services=$("$ADB" shell settings get secure enabled_accessibility_services)
-echo "enabled_accessibility_services: $services"
-if ! echo "$services" | grep -q "$PKG/$PKG.accessibility.CloseAppAccessibilityService"; then
-    echo "  ^ PhoneAgent's service is NOT in this list - enable it under"
-    echo "    Settings > Accessibility > PhoneAgent."
-fi
+# CloseApp is deferred (it answers "not supported yet"), so there is no
+# accessibility service to check any more - see CLAUDE.md.

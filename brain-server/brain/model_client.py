@@ -1,56 +1,42 @@
-"""Talks to the local Ollama model. This module's only job is text -> raw
-text. It never executes anything and never sees a validated intent -
-validation happens in schema.py after this returns."""
+"""The one seam between the server and whichever model does the
+understanding. Its only job is text -> raw text: it never executes anything
+and never sees a validated intent - validation happens in schema.py after
+this returns.
 
-import ollama
+Which provider answers is chosen by the BRAIN_PROVIDER environment variable:
+  anthropic (default) - Claude Haiku 5.5, see anthropic_client.py
+  ollama              - the local model, see ollama_client.py
 
-MODEL_NAME = "qwen2.5:3b-instruct"
+Providers are imported lazily so running one doesn't need the other's
+package or credentials."""
 
-SYSTEM_PROMPT = """You turn a spoken command into exactly one JSON object and nothing else.
+import os
 
-You must output ONLY the JSON object - no prose, no explanation, no markdown fences.
+from brain.errors import ModelUnavailable
 
-The JSON object must be exactly one of these shapes:
-
-{"intent": "OpenApp", "slots": {"app_name": "<app name as heard>"}}
-{"intent": "CloseApp", "slots": {"app_name": "<app name as heard>"}}
-{"intent": "Call", "slots": {"contact_name": "<name as heard>"}}
-{"intent": "Call", "slots": {"phone_number": "<digits as heard>"}}
-{"intent": "CreateCalendarEvent", "slots": {"title": "<title>", "start_time": "<ISO 8601 datetime>", "end_time": "<ISO 8601 datetime or omit>"}}
-{"intent": "CreateReminder", "slots": {"title": "<title>", "time": "<ISO 8601 datetime>"}}
-{"intent": "Unknown", "slots": {}}
-
-Rules:
-- If the command is ambiguous, not one of the above actions, or missing
-  required information, output the Unknown shape. Never guess.
-- For Call, include exactly one of contact_name or phone_number, never both.
-- Resolve relative dates/times (e.g. "tomorrow at 3pm") against the current
-  time you are given in the user message, and always output absolute ISO
-  8601 datetimes.
-"""
+DEFAULT_PROVIDER = "anthropic"
 
 
-# Keep the model resident in Ollama between requests so only the very first
-# call after server startup (handled by warm_up()) pays the disk-load cost.
-KEEP_ALIVE = "30m"
+def provider_name() -> str:
+    return os.environ.get("BRAIN_PROVIDER", DEFAULT_PROVIDER).strip().lower() or DEFAULT_PROVIDER
+
+
+def _provider():
+    name = provider_name()
+    if name == "anthropic":
+        from brain import anthropic_client
+
+        return anthropic_client
+    if name == "ollama":
+        from brain import ollama_client
+
+        return ollama_client
+    raise ModelUnavailable(f"unknown BRAIN_PROVIDER {name!r} (use anthropic or ollama)")
 
 
 def call_model(text: str, now_iso: str) -> str:
-    response = ollama.chat(
-        model=MODEL_NAME,
-        messages=[
-            {"role": "system", "content": SYSTEM_PROMPT},
-            {"role": "user", "content": f"Current time: {now_iso}\nCommand: {text}"},
-        ],
-        format="json",
-        options={"temperature": 0},
-        keep_alive=KEEP_ALIVE,
-    )
-    return response["message"]["content"]
+    return _provider().call_model(text, now_iso)
 
 
 def warm_up() -> None:
-    """Force Ollama to load MODEL_NAME into memory now, at server startup,
-    instead of on the user's first real command (a cold load can take well
-    over a minute and blows past the phone's request timeout)."""
-    call_model("open camera", now_iso="2026-01-01T00:00:00+00:00")
+    _provider().warm_up()

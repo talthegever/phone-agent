@@ -1,49 +1,53 @@
 from unittest.mock import patch
 
-from brain.model_client import KEEP_ALIVE, MODEL_NAME, call_model, warm_up
+import pytest
+
+from brain import model_client
+from brain.errors import ModelUnavailable
 
 
-def _fake_response(content: str) -> dict:
-    return {"message": {"content": content}}
+def test_default_provider_is_anthropic(monkeypatch):
+    monkeypatch.delenv("BRAIN_PROVIDER", raising=False)
+    assert model_client.provider_name() == "anthropic"
 
 
-@patch("brain.model_client.ollama.chat")
-def test_call_model_passes_model_format_and_keep_alive(mock_chat):
-    mock_chat.return_value = _fake_response('{"intent": "Unknown", "slots": {}}')
-
-    result = call_model("open camera", now_iso="2026-01-01T00:00:00+00:00")
-
-    assert result == '{"intent": "Unknown", "slots": {}}'
-    _, kwargs = mock_chat.call_args
-    assert kwargs["model"] == MODEL_NAME
-    assert kwargs["format"] == "json"
-    assert kwargs["options"] == {"temperature": 0}
-    # Regression guard: this is what keeps the model resident between
-    # requests so only server-startup warm_up() pays the disk-load cost.
-    assert kwargs["keep_alive"] == KEEP_ALIVE
+def test_provider_name_is_normalised(monkeypatch):
+    monkeypatch.setenv("BRAIN_PROVIDER", "  Ollama ")
+    assert model_client.provider_name() == "ollama"
 
 
-@patch("brain.model_client.ollama.chat")
-def test_call_model_includes_command_and_time_in_user_message(mock_chat):
-    mock_chat.return_value = _fake_response("{}")
-
-    call_model("close spotify", now_iso="2026-09-11T10:00:00+00:00")
-
-    _, kwargs = mock_chat.call_args
-    messages = kwargs["messages"]
-    assert messages[0]["role"] == "system"
-    assert messages[1]["role"] == "user"
-    assert "close spotify" in messages[1]["content"]
-    assert "2026-09-11T10:00:00+00:00" in messages[1]["content"]
+def test_blank_provider_falls_back_to_default(monkeypatch):
+    monkeypatch.setenv("BRAIN_PROVIDER", "")
+    assert model_client.provider_name() == "anthropic"
 
 
-@patch("brain.model_client.call_model")
-def test_warm_up_makes_one_trivial_call(mock_call_model):
-    mock_call_model.return_value = '{"intent": "OpenApp", "slots": {"app_name": "camera"}}'
+@patch("brain.anthropic_client.call_model", return_value="from-anthropic")
+def test_call_model_dispatches_to_anthropic(mock_call, monkeypatch):
+    monkeypatch.setenv("BRAIN_PROVIDER", "anthropic")
 
-    warm_up()
+    assert model_client.call_model("open camera", "2026-01-01T00:00:00+00:00") == "from-anthropic"
+    mock_call.assert_called_once_with("open camera", "2026-01-01T00:00:00+00:00")
 
-    mock_call_model.assert_called_once()
-    args, kwargs = mock_call_model.call_args
-    assert args[0]  # a non-empty prompt was used
-    assert "now_iso" in kwargs
+
+@patch("brain.ollama_client.call_model", return_value="from-ollama")
+def test_call_model_dispatches_to_ollama(mock_call, monkeypatch):
+    monkeypatch.setenv("BRAIN_PROVIDER", "ollama")
+
+    assert model_client.call_model("open camera", "2026-01-01T00:00:00+00:00") == "from-ollama"
+    mock_call.assert_called_once_with("open camera", "2026-01-01T00:00:00+00:00")
+
+
+@patch("brain.ollama_client.warm_up")
+def test_warm_up_dispatches_to_the_selected_provider(mock_warm_up, monkeypatch):
+    monkeypatch.setenv("BRAIN_PROVIDER", "ollama")
+
+    model_client.warm_up()
+
+    mock_warm_up.assert_called_once_with()
+
+
+def test_unknown_provider_is_reported_not_guessed(monkeypatch):
+    monkeypatch.setenv("BRAIN_PROVIDER", "gpt")
+
+    with pytest.raises(ModelUnavailable, match="gpt"):
+        model_client.call_model("open camera", "2026-01-01T00:00:00+00:00")

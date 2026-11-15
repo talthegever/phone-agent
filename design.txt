@@ -12,8 +12,11 @@ The system is split into two parts:
   - An installed Android app that owns the microphone, the UI, and all
     execution of actions on the phone.
   - A small local server running on the user's PC that owns "understanding"
-    — turning a spoken/typed command into a structured intent using a
-    local LLM (no cloud AI, no paid API).
+    — turning a spoken/typed command into a structured intent using an LLM.
+    Originally a local model only (no cloud AI, no paid API); since
+    2026-11-15 the default is a hosted model, Claude Haiku 5.5, because the
+    local one was too slow on this PC (see section 7). The local model is
+    still selectable.
 
 The dividing line between the two is deliberate: the AI's job stops at
 understanding. It never decides what code runs. Execution is handled by
@@ -47,9 +50,11 @@ Non-goals for v1 (see section 13 for roadmap):
     SpeechRecognizer (Android, on-device app)
             |  transcript (plain text)
             v
-    BrainClient  --- HTTP POST /parse-intent { "text": "..." } --->  PC Brain Server
+    BrainClient  --- HTTP POST /parse-intent { "text", "now" } --->  PC Brain Server
             |                                                              |
-            |                                                     local Ollama model
+            |                                                     model provider:
+            |                                                     Claude Haiku 5.5 (API)
+            |                                                     or local Ollama
             |                                                     (text -> intent)
             |                                                              |
             |                                                    Pydantic schema
@@ -128,14 +133,14 @@ OpenApp               app_name               PackageManager.getLaunchIntentForPa
                                               + startActivity                             query-intent visibility on API 30+)  against installed
                                                                                                                                package list.
 
-CloseApp               app_name               AccessibilityService simulating a           Accessibility Service must be        Android does not let a
-                                               recent-apps dismiss gesture                 manually enabled by the user in      normal app force-stop
-                                                                                            system Settings                      another app without root
+CloseApp               app_name               DEFERRED (2026-11-15): recognised, but       —                                    Android does not let a
+                                               execution returns the Failure "Closing                                            normal app force-stop
+                                               apps isn't supported yet."                                                        another app without root
                                                                                                                                   or an Accessibility
-                                                                                                                                  Service. This is a real
-                                                                                                                                  platform limitation, not
-                                                                                                                                  a bug — documented so it
-                                                                                                                                  isn't rediscovered later.
+                                                                                                                                  Service. An accessibility
+                                                                                                                                  version was built and
+                                                                                                                                  removed; see CLAUDE.md
+                                                                                                                                  decision 5b.
 
 Call                    contact_name OR       Intent(ACTION_DIAL) opens the dialer         None for DIAL. CALL_PHONE only        v1 defaults to DIAL
                         phone_number          pre-filled with the number                   if later upgraded to ACTION_CALL       (user confirms the call)
@@ -155,10 +160,12 @@ Unknown                 —                     Show "didn't understand" in the 
                                                re-open the mic for a hands-free retry      never a best-guess action.
 -----------------------------------------------------------------------------
 
-Same rule applies to any other ExecutionResult.Failure, not just Unknown (e.g.
-"no installed app matches that name") - a failed command always prompts for
-clarification instead of silently dropping it. This is still deterministic:
-it's a fixed rule (on Failure, ask again) rather than the model guessing at
+An unreachable server is treated the same way as Unknown (ask again, re-open
+the mic for a spoken command, at most 2 retries). A command that WAS
+understood but failed to execute (e.g. "no installed app matches that name",
+a time already in the past, CloseApp) shows its reason and stops - repeating
+the same sentence would not change the outcome. Either way nothing is
+silently dropped, and both are fixed rules rather than the model guessing at
 what the user meant.
 
 
@@ -185,20 +192,28 @@ LLM being in the loop: the LLM proposes, the schema disposes.
 7. PC BRAIN SERVER
 ---------------------
 - Python 3.11+, FastAPI + Uvicorn.
-- Single endpoint: POST /parse-intent  { "text": "<transcript>" }
-  returns one of the 7 JSON shapes in section 6.
-- Calls a local Ollama model (currently qwen2.5:3b-instruct)
-  with a system prompt that enumerates exactly the 6 allowed intents and
-  their slots, and instructs the model to output nothing else.
-  MEASURED, not assumed: 3b was adopted hoping for lower latency vs.
-  qwen2.5:7b-instruct, but live testing showed no meaningful speedup
-  (9-36s per command either way, varying with command complexity). This
-  machine has no GPU, so the cost is CPU-bound token generation, which
-  does not scale down proportionally with parameter count. Latency is
-  therefore an OPEN PROBLEM, not a solved one - see SESSION_NOTES.md.
-- The model is warmed up at server startup (a cold load costs ~60-100s and
-  would otherwise be paid by the user's first real command, blowing past
-  the phone's HTTP timeout), and kept resident via keep_alive.
+- Single endpoint: POST /parse-intent  { "text": "<transcript>", "now": "<phone's ISO 8601 time with offset, optional>" }
+  returns one of the 7 JSON shapes in section 6. Relative times are
+  resolved against "now" from the phone; the server clock is the fallback.
+  If the model provider itself fails (bad key, rate limit, network) the
+  endpoint answers 503 with a short reason the phone can show.
+- The model is reached through one seam, brain/model_client.py, with a
+  system prompt (brain/prompt.py) that enumerates exactly the 6 allowed
+  intents and their slots and instructs the model to output nothing else.
+  The BRAIN_PROVIDER environment variable picks the provider:
+    anthropic (default) - Claude Haiku 5.5 via the Anthropic API. The
+        request also carries a JSON schema of the 7 shapes. The API key is
+        read from brain-server/.env (gitignored).
+    ollama - the original local model (qwen2.5:3b-instruct).
+- Why the hosted default (2026-11-15): on this PC the local model took
+  4-47s per command and got relative times wrong. MEASURED, not assumed:
+  3b was adopted hoping for lower latency vs. qwen2.5:7b-instruct, but live
+  testing showed no meaningful speedup. This machine has no GPU, so the
+  cost is CPU-bound token generation. That problem is parked, not solved.
+- With the ollama provider the model is warmed up at server startup (a cold
+  load costs ~60-100s and would otherwise be paid by the user's first real
+  command) and kept resident via keep_alive. The hosted provider needs no
+  warm-up.
 - The raw model response is parsed and validated with Pydantic; anything
   non-conforming is coerced to Unknown (belt-and-suspenders with the
   phone-side schema check in section 4/6).
@@ -224,10 +239,13 @@ PC Brain Server:
     FastAPI
     Uvicorn
     Pydantic (schema validation)
-    Ollama Python client
+    Anthropic Python SDK (default provider)
+    Ollama Python client (optional local provider)
+    python-dotenv (loads brain-server/.env)
 
-Local model runtime:
-    Ollama (runs entirely on the PC, no cloud calls)
+Model:
+    Default: Claude Haiku 5.5, hosted (Anthropic API, paid per use)
+    Optional: Ollama, runs entirely on the PC, no cloud calls
 
 
 9. INSTALLATION / SETUP REQUIREMENTS
@@ -239,8 +257,11 @@ On the PC:
        JDK 17 separately and point JAVA_HOME at it. Builds are driven from
        the command line via ./gradlew.bat, not the Studio GUI.
     2. Install Python 3.11+.
-    3. Install Ollama, then pull the model:
-           ollama pull qwen2.5:3b-instruct
+    3. In brain-server/: create the venv, then
+           .venv/Scripts/python.exe -m pip install -r requirements.txt
+       Copy .env.example to .env and put an Anthropic API key in it.
+       (Only for BRAIN_PROVIDER=ollama: install Ollama and
+           ollama pull qwen2.5:3b-instruct)
     4. Run the brain server: uvicorn brain.main:app --host 0.0.0.0 --port 8787
 
 On the phone (Poco):
@@ -250,10 +271,8 @@ On the phone (Poco):
        or transfer the APK file directly and enable "Install unknown
        apps" for that source.
     3. On first run, manually grant the requested runtime permissions.
-    4. Manually enable the app under Settings > Accessibility (required
-       for CloseApp — Android does not allow an app to silently enroll
-       itself as an Accessibility Service).
-    5. In the app's Settings screen, enter the PC's LAN IP and port.
+    4. In the app's Settings screen, enter the PC's LAN IP and port
+       (or 127.0.0.1 when using the USB `adb reverse` tunnel).
 
 Network:
     The phone and PC must be on the same wifi network. Recommended: give
@@ -275,16 +294,19 @@ phone agent/
             intent/        (ActionIntent, IntentMapper)
             resolver/      (AppResolver, ContactResolver)
             action/        (ActionExecutor, ExecutionResult)
-            accessibility/ (CloseAppAccessibilityService)
             reminder/      (ReminderScheduler, ReminderReceiver, NotificationHelper)
             permissions/   (PermissionManager)
             settings/      (SettingsStore)
             util/          (Fuzzy)
         app/src/test/      (plain-JVM unit tests - no device needed)
     brain-server/          (Python/FastAPI project)
-        brain/main.py, schema.py, model_client.py, logging_config.py
+        brain/main.py, schema.py, prompt.py, logging_config.py
+        brain/model_client.py   (provider seam)
+        brain/anthropic_client.py, ollama_client.py, errors.py
         tests/
-        requirements.txt
+        requirements.txt, .env.example   (.env itself is gitignored)
+    scripts/dev/           (status.sh, start-server.sh, build-install.sh,
+                            eval-model.py)
     scripts/hooks/pre-push (test gate; see section 11)
 
 
@@ -295,18 +317,21 @@ Two tiers, split by what needs real hardware:
 TIER 1 - fast, automated, no device (this is the pre-push gate):
     brain-server:  .venv/Scripts/python.exe -m pytest        (mocked model)
     android-app:   ./gradlew.bat testDebugUnitTest
-  Covers: Pydantic schema validation/coercion, the /parse-intent endpoint,
-  model_client's warm-up + keep_alive wiring, logging config (incl. a
-  regression test for UTF-8 log mangling), and on the Kotlin side
-  IntentMapper, Fuzzy, ActionIntent, ExecutionResult.
+  Covers: Pydantic schema validation/coercion, the /parse-intent endpoint
+  (incl. the phone-clock and 503 paths), provider selection, the request
+  each provider builds and how its response is read (SDK clients mocked),
+  logging config (incl. a regression test for UTF-8 log mangling), and on
+  the Kotlin side IntentMapper, Fuzzy, ActionIntent, ExecutionResult.
   Deliberately NOT unit-tested: ActionExecutor, AppResolver,
-  ContactResolver, CloseAppAccessibilityService. These need real Android
-  framework objects (PackageManager, ContentResolver, AccessibilityService).
-  Mocking them would test the mocks, not the behavior - they are validated
-  on-device instead. Do not add Robolectric for these without a reason.
+  ContactResolver. These need real Android framework objects
+  (PackageManager, ContentResolver). Mocking them would test the mocks,
+  not the behavior - they are validated on-device instead. Do not add
+  Robolectric for these without a reason.
   The `live` pytest marker is excluded by default; `pytest -m live` runs a
-  single real-Ollama smoke test (server -> model -> schema-valid JSON).
-  Rationale: the model's judgment is not unit-testable; only the pipe is.
+  single real smoke test against the configured provider (server -> model
+  -> schema-valid JSON). Rationale: the model's judgment is not
+  unit-testable; only the pipe is. To LOOK at judgment and latency, run
+  scripts/dev/eval-model.py - a measuring tool, not a gate.
 
 TIER 2 - on a real device, manually:
 - Test each permission-gated action in isolation: open an app, dial a
@@ -330,9 +355,16 @@ TIER 2 - on a real device, manually:
   verified working, then deliberately reverted - it pushed a voice command
   to ~24s round-trip. See CLAUDE.md before re-proposing it.
 - The PC Brain Server has no internet-facing exposure; it only accepts
-  connections from devices on the local network.
-- No account, contact, or calendar data ever leaves the phone/PC LAN;
-  there is no cloud AI or third-party API involved in v1.
+  connections from devices on the local network. It has no authentication
+  of its own, so anything on the LAN can send it commands to parse (and,
+  with the hosted provider, spend API credit).
+- With the default hosted provider, the TEXT of each command is sent to
+  Anthropic's API - including whatever it mentions (a contact's name, a
+  reminder's title). This is an explicit, user-confirmed tradeoff made on
+  2026-11-15: usable speed beats keeping understanding fully local.
+  Contacts, the calendar, and the installed-app list themselves never leave
+  the phone: resolution happens on-device, after understanding.
+  BRAIN_PROVIDER=ollama keeps understanding entirely on the PC.
 
 
 13. V2 ROADMAP (explicitly deferred, not designed into v1)

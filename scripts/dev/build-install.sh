@@ -4,11 +4,11 @@
 # USB reverse tunnel so the phone can reach the brain server at
 # 127.0.0.1:8787 regardless of wifi, and relaunch the app.
 #
-# Deliberately uses `adb install -r`, never `adb shell am force-stop`:
-# force-stopping PhoneAgent kills its Accessibility Service and flips the
-# device's global accessibility_enabled toggle to 0, which does not
-# self-heal (see status.sh's accessibility check / CLAUDE.md). A plain
-# reinstall does not trigger this.
+# Uses `adb install -r`, never `adb shell am force-stop`: a force-stop
+# cancels the app's scheduled reminder alarms (standard Android behaviour),
+# and - if CloseApp's accessibility service ever comes back - MIUI flips the
+# device's global accessibility toggle off without self-healing. A plain
+# reinstall does neither.
 
 set -eu
 
@@ -23,7 +23,7 @@ export JAVA_HOME="C:\Program Files\Eclipse Adoptium\jdk-17.0.20.101-hotspot"
 echo "PhoneAgent: building debug APK..."
 ( cd "$ANDROID_DIR" && ./gradlew.bat assembleDebug )
 
-echo "PhoneAgent: installing over USB (adb install -r, never force-stop)..."
+echo "PhoneAgent: installing (adb install -r, never force-stop)..."
 "$ADB" install -r "$APK"
 
 echo "PhoneAgent: restoring reverse tunnel (phone's 127.0.0.1:8787 -> this PC)..."
