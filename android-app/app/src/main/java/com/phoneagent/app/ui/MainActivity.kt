@@ -16,6 +16,7 @@ import com.phoneagent.app.databinding.ActivityMainBinding
 import com.phoneagent.app.intent.ActionIntent
 import com.phoneagent.app.intent.IntentMapper
 import com.phoneagent.app.network.BrainClient
+import com.phoneagent.app.network.BrainServerException
 import com.phoneagent.app.permissions.PermissionManager
 import com.phoneagent.app.settings.SettingsStore
 import com.phoneagent.app.speech.SpeechModule
@@ -128,6 +129,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun startVoiceInput(retryCount: Int = 0) {
+        appendLog("listening...")
         speech.startListening(
             onResult = { text -> runOnUiThread { handleCommand(text, isVoiceInput = true, retryCount = retryCount) } },
             onError = { message -> runOnUiThread { appendLog("error: $message") } },
@@ -157,6 +159,11 @@ class MainActivity : AppCompatActivity() {
                     withContext(Dispatchers.Main) { appendLog("understood: $parsed") }
 
                     executor.execute(parsed)
+                } catch (e: BrainServerException) {
+                    // The server was reached but couldn't answer - most
+                    // often its model provider (bad API key, rate limit).
+                    Log.e(TAG, "server reported an error", e)
+                    ExecutionResult.Failure("the server couldn't process that (${e.message})")
                 } catch (e: Exception) {
                     Log.e(TAG, "request failed", e)
                     ExecutionResult.Failure("couldn't reach the server (${e.message})")
@@ -170,8 +177,8 @@ class MainActivity : AppCompatActivity() {
             // the model itself returned Unknown. Once the model correctly
             // mapped the command to a real action (OpenApp, CloseApp, ...),
             // any Failure from here on is an *execution* problem - missing
-            // permission, no matching app/contact, the CloseApp gesture
-            // couldn't find the app in Recents, etc. Repeating the exact
+            // permission, no matching app/contact, a time already in the
+            // past, CloseApp not being supported, etc. Repeating the exact
             // same voice command changes nothing in those cases, so we show
             // the reason (already in the "did:" line above) and stop,
             // instead of re-prompting and re-opening the mic.

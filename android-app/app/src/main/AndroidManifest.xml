@@ -25,12 +25,7 @@
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"
         tools:ignore="QueryAllPackagesPermission" />
 
-    <!-- CloseApp -->
-    <uses-permission android:name="android.permission.KILL_BACKGROUND_PROCESSES" />
-    <!-- TEMPORARY DIAGNOSTIC (2026-09-15): probing whether this signature-level
-         permission is actually usable by a sideloaded app - see ActionExecutor. -->
-    <uses-permission android:name="android.permission.FORCE_STOP_PACKAGES"
-        tools:ignore="ProtectedPermissions" />
+    <!-- CloseApp is deferred and needs no permission - see CLAUDE.md decision 5b. -->
 
     <application
         android:allowBackup="true"

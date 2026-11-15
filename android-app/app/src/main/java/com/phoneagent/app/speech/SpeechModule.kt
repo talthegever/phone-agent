@@ -21,6 +21,9 @@ class SpeechModule(private val context: Context) {
             return
         }
 
+        // A second tap on the mic must not leave an earlier recognizer alive.
+        stop()
+
         val r = SpeechRecognizer.createSpeechRecognizer(context)
         recognizer = r
         r.setRecognitionListener(
@@ -49,8 +52,17 @@ class SpeechModule(private val context: Context) {
 
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            // English-only is a deliberate decision (CLAUDE.md decision 3).
+            // Without this the recognizer follows the device locale, which
+            // on this phone is Hebrew.
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, COMMAND_LANGUAGE)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, COMMAND_LANGUAGE)
         }
         r.startListening(intent)
+    }
+
+    companion object {
+        private const val COMMAND_LANGUAGE = "en-US"
     }
 
     fun stop() {

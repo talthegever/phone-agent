@@ -1,12 +1,10 @@
 package com.phoneagent.app.action
 
-import android.app.ActivityManager
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.CalendarContract
-import android.util.Log
 import com.phoneagent.app.intent.ActionIntent
 import com.phoneagent.app.reminder.ReminderScheduler
 import com.phoneagent.app.resolver.AppResolver
@@ -20,8 +18,8 @@ import java.util.TimeZone
  * ActionIntent reaches this class it has already passed IntentMapper's
  * schema check.
  *
- * Call execute() from a background thread; several branches (CloseApp) block
- * briefly and none of them should run on the UI thread.
+ * Call execute() from a background thread; several branches query content
+ * providers (contacts, calendar) and none of them should run on the UI thread.
  */
 class ActionExecutor(
     private val context: Context,
@@ -32,7 +30,7 @@ class ActionExecutor(
     fun execute(action: ActionIntent): ExecutionResult = try {
         when (action) {
             is ActionIntent.OpenApp -> openApp(action.appName)
-            is ActionIntent.CloseApp -> closeApp(action.appName)
+            is ActionIntent.CloseApp -> closeApp()
             is ActionIntent.Call -> call(action)
             is ActionIntent.CreateCalendarEvent -> createCalendarEvent(action)
             is ActionIntent.CreateReminder -> createReminder(action)
@@ -57,30 +55,13 @@ class ActionExecutor(
         return ExecutionResult.Success("Opened ${resolved.label}.")
     }
 
-    private fun closeApp(appName: String): ExecutionResult {
-        val resolved = appResolver.resolve(appName)
-            ?: return ExecutionResult.Failure("No installed app matches \"$appName\".")
-
-        val activityManager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-
-        // TEMPORARY DIAGNOSTIC (2026-09-15): forceStopPackage is the hidden
-        // method Settings' own "Force Stop" button calls. It's gated behind
-        // the signature-level FORCE_STOP_PACKAGES permission, which a
-        // sideloaded app should never be granted - but rather than assume
-        // that from memory, empirically probe it via reflection and log
-        // exactly what happens. Remove this block once the real mechanism
-        // is decided (see CLAUDE.md).
-        try {
-            val method = ActivityManager::class.java.getMethod("forceStopPackage", String::class.java)
-            method.invoke(activityManager, resolved.packageName)
-            Log.d(TAG, "forceStopPackage(${resolved.packageName}) invoked without throwing")
-        } catch (e: Exception) {
-            Log.e(TAG, "forceStopPackage(${resolved.packageName}) failed", e)
-        }
-
-        activityManager.killBackgroundProcesses(resolved.packageName)
-        return ExecutionResult.Success("Closed ${resolved.label}.")
-    }
+    /**
+     * Deferred (CLAUDE.md decision 5b). A normal app can't close another
+     * app, and the earlier attempts here reported success without closing
+     * anything. Until a real mechanism exists this says so instead.
+     */
+    private fun closeApp(): ExecutionResult =
+        ExecutionResult.Failure("Closing apps isn't supported yet.")
 
     private fun call(action: ActionIntent.Call): ExecutionResult {
         val number = action.phoneNumber ?: action.contactName?.let { name ->
@@ -99,8 +80,12 @@ class ActionExecutor(
     }
 
     private fun createCalendarEvent(action: ActionIntent.CreateCalendarEvent): ExecutionResult {
+        if (PastTime.isPast(action.startTime)) {
+            return ExecutionResult.Failure("That start time (${action.startTime}) has already passed.")
+        }
+
         val calendarId = defaultCalendarId()
-            ?: return ExecutionResult.Failure("No calendar found to add the event to.")
+            ?: return ExecutionResult.Failure("No writable calendar found to add the event to.")
 
         val endMillis = (action.endTime ?: action.startTime.plusHours(1))
             .toInstant().toEpochMilli()
@@ -120,6 +105,10 @@ class ActionExecutor(
     }
 
     private fun createReminder(action: ActionIntent.CreateReminder): ExecutionResult {
+        if (PastTime.isPast(action.time)) {
+            return ExecutionResult.Failure("That time (${action.time}) has already passed.")
+        }
+
         return if (reminderScheduler.schedule(action.title, action.time)) {
             ExecutionResult.Success("Reminder set: \"${action.title}\" at ${action.time}.")
         } else {
@@ -127,23 +116,26 @@ class ActionExecutor(
         }
     }
 
+    /**
+     * A calendar the event can actually be written to: visible, with at
+     * least contributor access, the account's primary calendar first.
+     * "First visible calendar" isn't good enough - that can be a read-only
+     * holidays or birthdays calendar.
+     */
     private fun defaultCalendarId(): Long? {
         val projection = arrayOf(CalendarContract.Calendars._ID)
         context.contentResolver.query(
             CalendarContract.Calendars.CONTENT_URI,
             projection,
-            "${CalendarContract.Calendars.VISIBLE} = 1",
-            null,
-            null,
+            "${CalendarContract.Calendars.VISIBLE} = 1 AND " +
+                "${CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL} >= ?",
+            arrayOf(CalendarContract.Calendars.CAL_ACCESS_CONTRIBUTOR.toString()),
+            "${CalendarContract.Calendars.IS_PRIMARY} DESC, ${CalendarContract.Calendars._ID} ASC",
         )?.use { cursor ->
             if (cursor.moveToFirst()) {
                 return cursor.getLong(cursor.getColumnIndexOrThrow(CalendarContract.Calendars._ID))
             }
         }
         return null
-    }
-
-    companion object {
-        private const val TAG = "PhoneAgent"
     }
 }
