@@ -134,6 +134,24 @@ def test_api_failures_surface_as_model_unavailable(client, error, expected):
         call_model("open camera", NOW)
 
 
+def test_missing_credential_surfaces_as_model_unavailable(client):
+    # What anthropic 2.8.0 raises when neither a key nor a token is configured.
+    client.messages.create.side_effect = TypeError(
+        "Could not resolve authentication method. Expected one of api_key, "
+        "auth_token, or credentials to be set."
+    )
+
+    with pytest.raises(ModelUnavailable, match="no Anthropic API key"):
+        call_model("open camera", NOW)
+
+
+def test_an_unrelated_type_error_is_not_swallowed(client):
+    client.messages.create.side_effect = TypeError("unexpected keyword argument 'x'")
+
+    with pytest.raises(TypeError, match="unexpected keyword"):
+        call_model("open camera", NOW)
+
+
 def test_warm_up_makes_no_request(client):
     warm_up()
 

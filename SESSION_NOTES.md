@@ -32,20 +32,35 @@ stale; check before trusting it.
 
 ### Verified
 - Android: `testDebugUnitTest` 40 passed (31 before + 9 new), `assembleDebug` OK.
-- Server: `pytest` 55 passed, 1 deselected (the live test), with
+- Server: `pytest` 57 passed, 1 deselected (the live test), with
   `anthropic` 2.8.0 installed. All mocked — no real API call is in that number.
-- With no key configured, the Anthropic client raises `ModelUnavailable`
-  ("no Anthropic API key configured on the server"); checked by hand, there
-  is no unit test for it yet.
+- Real server process with no key (2026-11-16): `/health` reports the
+  provider; `/parse-intent` answers 503 `{"detail": "no Anthropic API key
+  configured on the server"}`. `eval-model.py` with no key stops cleanly
+  without sending anything.
+- **Measured: the server takes 15–28s to start** with the hosted provider.
+  It is the `anthropic` package import (2,800+ files), paid once at startup
+  inside warm-up; requests after that are not affected. `--reload` pays it
+  again on every code change.
+- Checked against Anthropic's structured-outputs docs (2026-11-16), not
+  against the live API: `anyOf`, `const`, `format: date-time`, an object with
+  empty `properties` (the `Unknown` slots) and non-object roots are all
+  documented as supported; thinking is compatible with a JSON schema; on
+  Haiku 5.5 `thinking: disabled` is accepted at effort `low`. The docs do not
+  say explicitly whether `anyOf` may be the **root** — that is the one
+  remaining question for the first live call.
 
 ### NOT verified yet — do these next, in order
-1. (Done: Python deps installed.)
-2. **Put an API key in `brain-server/.env`**, then run `pytest -m live` and
+1. **Paste an API key into `brain-server/.env`** (the file exists, blank,
+   gitignored), then run `pytest -m live` and
    `scripts/dev/eval-model.py` (default, then `--thinking disabled`).
    **No request has been made to the Anthropic API from this project yet.**
-   Unknowns this will settle: whether the API accepts `INTENT_SCHEMA` as
-   written (a top-level `anyOf`), the real latency, and whether relative
+   Unknowns this will settle: whether the API accepts `INTENT_SCHEMA` with
+   `anyOf` at the root, the real latency, and whether relative
    times come back right. Record the numbers in `CLAUDE.md` decision 4.
+2. **Push.** Commits from `19debb2` on are local only: on 2026-11-16
+   `git push` failed with "Invalid username or token" — the token stored in
+   Git Credential Manager is no longer accepted and needs a fresh sign-in.
 3. **On the phone** (nothing from this session has been installed on it):
    `scripts/dev/build-install.sh`, then typed and spoken:
    open chrome / camera / settings; call a contact and a number; add a
@@ -73,7 +88,8 @@ stale; check before trusting it.
   and permissions.
 - RAM is tight (16GB). With the hosted provider Ollama can stay stopped;
   `./gradlew.bat --stop` frees the Gradle daemon.
-- GitHub push auth is stored in Git Credential Manager; plain `git push` works.
+- GitHub push auth goes through Git Credential Manager. As of 2026-11-16 the
+  stored token is rejected; see "NOT verified yet", step 2.
 
 ## History (2026-09-08 to 2026-09-17)
 - `9c651b4` v1 app + server; `d7a5275` tests + pre-push hook.

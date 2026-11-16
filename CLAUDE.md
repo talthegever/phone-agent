@@ -85,8 +85,12 @@ goes to Anthropic. The PC brain server stays; only the model call changed.
   gitignored. Never commit it, print it, or paste it into a command.
 - On this model: no `temperature` (it's rejected), thinking is on by default
   so the answer is read from the `text` block by type, and `effort` is `low`.
+- **Server startup takes 15–28s** with this provider (measured 2026-11-16):
+  importing the `anthropic` package is slow on this PC. It is paid once, in
+  warm-up, before the server accepts requests — not per command. `--reload`
+  pays it again on each code change.
 - API latency and accuracy have **not been measured on this machine yet** as of
-  2026-11-15. `scripts/dev/eval-model.py` measures both; record the numbers
+  2026-11-16. `scripts/dev/eval-model.py` measures both; record the numbers
   here once it has been run rather than assuming the win.
 
 The local path (`BRAIN_PROVIDER=ollama`) is unchanged and its problem is

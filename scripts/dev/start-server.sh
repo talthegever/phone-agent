@@ -18,7 +18,7 @@ if [ "$code" = "200" ]; then
     exit 0
 fi
 
-echo "PhoneAgent: starting brain server (with BRAIN_PROVIDER=ollama a cold model load can take ~60-100s)..."
+echo "PhoneAgent: starting brain server (takes ~15-30s to come up; with BRAIN_PROVIDER=ollama a cold model load can take ~60-100s)..."
 ( cd "$SERVER_DIR" && nohup .venv/Scripts/python.exe -m uvicorn brain.main:app --host 0.0.0.0 --port 8787 > "$LOG_FILE" 2>&1 & )
 
 i=0
