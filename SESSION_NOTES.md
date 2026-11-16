@@ -6,6 +6,13 @@ stale; check before trusting it.
 
 ## State as of 2026-11-15
 
+### Update 2026-11-16 — paid API declined, model choice is open again
+The user does not want to pay for API usage and asked to leave it for now.
+No Anthropic key will be created, so step 1 under "NOT verified yet" is **on
+hold**. Next decision: a provider with a free API tier, or making the local
+model usable — nothing researched yet. See the status note in `CLAUDE.md`
+decision 4. To run today: `BRAIN_PROVIDER=ollama` in `brain-server/.env`.
+
 ### Decided this session
 - Understanding moves to a hosted API, **Claude Haiku 5.5**. The PC brain
   server stays; the local Ollama model stays selectable (`BRAIN_PROVIDER=ollama`)

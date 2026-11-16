@@ -73,6 +73,16 @@ then reverted on 2026-09-11.** Don't rebuild it without new information.
   a different language than configured, switch?" dialog. Same fate, same reason.
 
 ### 4. Understanding runs on a hosted API; the local model is parked, not fixed
+> **Status 2026-11-16: on hold — the user declined to pay for API usage.**
+> When it came to creating a key they said no to extra cost and asked to leave
+> it; they want a free option instead (not yet chosen or researched). The
+> Anthropic path below is written and mock-tested but has **never made a real
+> request**. Don't ask for an Anthropic key again unless they raise it. Until
+> a free provider is picked, the server only understands commands with
+> `BRAIN_PROVIDER=ollama` set in `brain-server/.env`; the default
+> (`anthropic`, no key) answers 503. A chat website subscription is not an
+> API and can't be used here.
+
 On **2026-11-15** the user chose to stop fighting local-model latency and use a
 hosted API: **Claude Haiku 5.5** (`claude-haiku-5-5`) through the official
 `anthropic` SDK. This knowingly reverses the original "no cloud AI, no paid
