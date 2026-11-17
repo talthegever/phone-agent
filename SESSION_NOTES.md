@@ -4,6 +4,104 @@
 file is the log of what is actually built and verified versus not. It goes
 stale; check before trusting it.
 
+## START HERE — next steps as of 2026-11-17
+
+This section is the handoff. It is meant to survive copying this folder out
+of the `self-using-utils` monorepo into its own repo (step 1). Everything
+below it is the older log.
+
+### Where things stand
+- 4 commits from `19debb2` on (plus the one adding this section) were never
+  pushed to `talthegever/self-using-utils`: GitHub rejected the stored token.
+- Nothing from the 2026-11-15/16 work has been installed on the phone.
+- The server defaults to `BRAIN_PROVIDER=anthropic` with no key, so it answers
+  every command 503. **Out of the box nothing is understood.** The paid API
+  was declined (decision 4). Workaround today: `BRAIN_PROVIDER=ollama` in
+  `brain-server/.env` (slow: 4–47s).
+- **Chosen direction (2026-11-17): use the Claude Code CLI (`claude -p`) as
+  the model provider.** It runs on the user's existing Claude subscription, so
+  there's no API key and no per-call bill. Not built, not measured.
+
+### Steps, in order
+1. **Split the project out of the monorepo.** Copying the folder loses the
+   git history, and the docs point at it (`95353d3^` for the CloseApp
+   accessibility service, the Whisper revert around 2026-09-11). To keep the
+   history, from the monorepo root:
+   ```bash
+   git subtree split --prefix="ai/phone agent" -b phoneagent-only
+   # then, in an empty folder:
+   git init && git pull <path-to-self-using-utils> phoneagent-only
+   ```
+   Commit hashes change in the new repo, so update the hashes quoted in
+   `CLAUDE.md` / this file (`git log --oneline` + match by message). If the
+   history isn't wanted, a plain folder copy plus `git init` is fine.
+   After splitting:
+   - The monorepo's root `.gitignore` (`*.txt`, `.idea/`) no longer applies.
+     `brain-server/` and `android-app/` have their own `.gitignore` files.
+     Add a root one with `.idea/`. `design.txt` and `requirements.txt` then
+     need no `git add -f`.
+   - Gitignored files aren't in the subtree: `brain-server/.env` (blank),
+     `brain-server/.venv` (rebuild: `python -m venv .venv` +
+     `pip install -r requirements.txt`), `android-app/local.properties`
+     (Android Studio recreates it, or `sdk.dir=C\:\\Users\\Lenovo\\AppData\\Local\\Android\\Sdk`).
+   - Rewrite the "Working agreements" in `CLAUDE.md`: the monorepo-only rules
+     (scope to this folder, `ai/answerer/...` secrets, the nested repo,
+     repo-wide `core.hooksPath`) stop applying. In the new repo the pre-push
+     hook can be enabled with `git config core.hooksPath scripts/hooks`.
+   - Claude's auto-memory is keyed to the folder path and won't follow. The
+     one memory that matters is now in `CLAUDE.md` (working agreements: no
+     paid API usage).
+   - Decide where the new repo lives (new GitHub repo or local only).
+     `talthegever/self-using-utils` stays as is: never delete anything on
+     that remote.
+2. **Fix push auth** (GitHub, not GitLab, so `gh`, not `glab`). Either:
+   - `git push` from a normal terminal and sign in when the browser window
+     opens. If it fails with no window, delete `git:https://github.com`
+     under Windows Credential Manager → Windows Credentials and retry. Or:
+   - `winget install --id GitHub.cli`, reopen the terminal,
+     `gh auth login` (GitHub.com → HTTPS → authenticate Git → browser),
+     `gh auth setup-git`. After that Claude can push on its own too.
+3. **Build the `claude -p` provider** as `brain/claude_cli_client.py` behind
+   `brain/model_client.py` (add a branch in `_provider()`, e.g.
+   `BRAIN_PROVIDER=claude_cli`, and make it the default once measured). It runs
+   `claude -p` as a subprocess. Flags to try, all confirmed to exist in
+   `claude --help` on v2.1.326:
+   - `--model haiku` (or `claude-haiku-5-5`), `--effort low`
+   - `--system-prompt "<prompt.SYSTEM_PROMPT>"` to replace Claude Code's big
+     default prompt. This is the main latency lever.
+   - `--json-schema '<INTENT_SCHEMA>'` and `--output-format json`. The answer is
+     inside the JSON envelope. `schema.py` still validates it (decision 1:
+     the schema narrows, it is not a gate).
+   - `--tools ""` (or `--disallowedTools` for everything) so it can't run
+     anything, plus `--no-session-persistence`, `--strict-mcp-config`,
+     `--setting-sources ""`, so it doesn't load MCP servers, settings or
+     CLAUDE.md from the server's folder.
+   - **Do not use `--bare`:** it only accepts `ANTHROPIC_API_KEY`, never the
+     subscription login.
+   Things to measure or verify. Record them here and in decision 4:
+   - Latency per call. The budget is **≤5s end to end**. Each call starts a
+     new Node process, and the phone's read timeout is 60s.
+   - Accuracy, with `scripts/dev/eval-model.py`.
+   - That the subscription login works from the server process (the CLI must
+     be signed in as the same Windows user).
+   - That usage limits are shared with interactive Claude Code use.
+   - That the subscription terms allow this personal use.
+   - That "close chrome" stays `CloseApp`.
+   If one subprocess per call is too slow, the next lever is one long-lived
+   `claude -p --input-format stream-json --output-format stream-json`
+   process fed one command at a time (unmeasured).
+4. **Move time arithmetic out of the model** (any provider): models are bad
+   at "in 20 minutes" at 18:10 (decision 4). Today `prompt.py` asks the model
+   to resolve relative times into absolute ones. Better: the model emits an
+   offset or the time phrase, and `schema.py`/Python computes the absolute
+   time from the phone's `now`. Do this test-first; it's pure logic.
+5. **Phone check-through.** The old step 3 below still applies unchanged. It
+   works with any provider that answers.
+6. Optional fallbacks if `claude -p` fails the 5s budget: a free hosted API
+   tier (Groq, Gemini, OpenRouter free, GitHub Models; terms, limits and
+   data use unverified), a 0.5b/1.5b local model with capped output, or
+   plain regex rules for the 6 intents with the model only as fallback.
+
 ## State as of 2026-11-15
 
 ### Update 2026-11-16 — paid API declined, model choice is open again

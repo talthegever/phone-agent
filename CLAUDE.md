@@ -200,6 +200,14 @@ checks the pipe (server → Ollama → schema-valid JSON), nothing more.
 
 ## Working agreements with this user
 
+- **No paid, metered API usage.** The user refuses per-call LLM API costs.
+  State any cost up front and lead with free options. Their existing Claude
+  subscription is fine.
+- Installing Python packages is allowed (2026-11-17). If the permission check
+  still blocks it, tell the user the exact command to run themselves.
+- A split of this folder into its own repo is planned (`SESSION_NOTES.md` →
+  "START HERE", step 1). The monorepo-specific rules below stop applying once
+  it's done; rewrite them then.
 - Lives in `talthegever/self-using-utils` under `ai/phone agent/`. The repo
   hosts unrelated projects too — **keep changes scoped to this folder**, and
   never stage `ai/answerer/chatbots-keys.json` (secrets), `brain-server/.env`
