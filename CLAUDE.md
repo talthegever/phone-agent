@@ -82,6 +82,12 @@ then reverted on 2026-09-11.** Don't rebuild it without new information.
 > `BRAIN_PROVIDER=ollama` set in `brain-server/.env`; the default
 > (`anthropic`, no key) answers 503. A chat website subscription is not an
 > API and can't be used here.
+>
+> **Update 2026-11-17: the chosen direction is the Claude Code CLI**
+> (`claude -p` as a subprocess, Haiku at low effort), which runs on the
+> user's existing Claude subscription with no key and no per-call bill. It is
+> not built or measured yet, and the ≤5s budget is the test. Plan and flags:
+> `SESSION_NOTES.md` → "START HERE", step 3.
 
 On **2026-11-15** the user chose to stop fighting local-model latency and use a
 hosted API: **Claude Haiku 5.5** (`claude-haiku-5-5`) through the official
