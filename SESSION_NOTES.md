@@ -4,15 +4,16 @@
 file is the log of what is actually built and verified versus not. It goes
 stale; check before trusting it.
 
-## START HERE — next steps as of 2026-11-17
+## START HERE — next steps as of 2026-12-13
 
-This section is the handoff. It is meant to survive copying this folder out
-of the `self-using-utils` monorepo into its own repo (step 1). Everything
-below it is the older log.
+This section is the handoff. Everything below it is the older log.
 
 ### Where things stand
-- 4 commits from `19debb2` on (plus the one adding this section) were never
-  pushed to `talthegever/self-using-utils`: GitHub rejected the stored token.
+- **2026-12-13: split out of the monorepo** into its own repo at
+  `C:\Users\Lenovo\Desktop\tech\phone-agent`, history kept (step 1 below is
+  done). Commit hashes changed; the ones quoted in these docs were remapped.
+  No remote yet. The commits from `1b1a794` on were never pushed anywhere:
+  the old `talthegever/self-using-utils` remote doesn't have them either.
 - Nothing from the 2026-11-15/16 work has been installed on the phone.
 - The server defaults to `BRAIN_PROVIDER=anthropic` with no key, so it answers
   every command 503. **Out of the box nothing is understood.** The paid API
@@ -23,8 +24,11 @@ below it is the older log.
   there's no API key and no per-call bill. Not built, not measured.
 
 ### Steps, in order
-1. **Split the project out of the monorepo.** Copying the folder loses the
-   git history, and the docs point at it (`95353d3^` for the CloseApp
+1. **DONE 2026-12-13.** Kept for reference. What remains: decide whether
+   this repo gets a GitHub remote, and whether to remove `ai/phone agent/`
+   from the monorepo (a deletion there, so ask first).
+   **Split the project out of the monorepo.** Copying the folder loses the
+   git history, and the docs point at it (`39e0ad9^` for the CloseApp
    accessibility service, the Whisper revert around 2026-09-11). To keep the
    history, from the monorepo root:
    ```bash
@@ -128,7 +132,7 @@ decision 4. To run today: `BRAIN_PROVIDER=ollama` in `brain-server/.env`.
   shows the format. `requirements.txt` no longer lists Whisper.
 - `scripts/dev/eval-model.py` measures accuracy and latency on 16 fixed phrases.
 
-**android-app** (commit `19debb2`)
+**android-app** (commit `1b1a794`)
 - CloseApp no longer reports a false success; its permissions are gone.
 - Speech recognizer pinned to `en-US`; a second mic tap no longer leaks a recognizer.
 - Calendar events go to a writable calendar, primary first.
@@ -163,7 +167,7 @@ decision 4. To run today: `BRAIN_PROVIDER=ollama` in `brain-server/.env`.
    Unknowns this will settle: whether the API accepts `INTENT_SCHEMA` with
    `anyOf` at the root, the real latency, and whether relative
    times come back right. Record the numbers in `CLAUDE.md` decision 4.
-2. **Push.** Commits from `19debb2` on are local only: on 2026-11-16
+2. **Push.** Commits from `1b1a794` on are local only: on 2026-11-16
    `git push` failed with "Invalid username or token" — the token stored in
    Git Credential Manager is no longer accepted and needs a fresh sign-in.
 3. **On the phone** (nothing from this session has been installed on it):
@@ -182,7 +186,7 @@ decision 4. To run today: `BRAIN_PROVIDER=ollama` in `brain-server/.env`.
   nothing re-schedules them).
 - The brain server has no authentication; anything on the LAN can use it.
 - The pre-push hook (`scripts/hooks/pre-push`) is still not activated — it
-  needs the repo-wide `git config core.hooksPath "ai/phone agent/scripts/hooks"`.
+  needs `git config core.hooksPath scripts/hooks`.
 - v2 backlog unchanged (`design.txt` section 13): screen/notification reading
   (the original motivation), wake word, TTS, direct dial.
 
@@ -197,15 +201,15 @@ decision 4. To run today: `BRAIN_PROVIDER=ollama` in `brain-server/.env`.
   stored token is rejected; see "NOT verified yet", step 2.
 
 ## History (2026-09-08 to 2026-09-17)
-- `9c651b4` v1 app + server; `d7a5275` tests + pre-push hook.
+- `ea6184b` v1 app + server; `57e34e3` tests + pre-push hook.
 - Server-side Whisper STT plus a language setting and a "switch language?"
   dialog were built, verified, and **reverted** on 2026-09-11: ~24s per
   command. Recoverable from git history around that date.
-- `a86eca1` swapped `qwen2.5:7b-instruct` for `3b` hoping for speed;
+- `d3a1f13` swapped `qwen2.5:7b-instruct` for `3b` hoping for speed;
   measured, no meaningful difference (no GPU).
 - 2026-09-14: commands for Call, Calendar and Reminder reached the server
   from the phone; what happened on the phone was not recorded.
-- `95353d3` (2026-09-17, a work-in-progress snapshot): removed the CloseApp
+- `39e0ad9` (2026-09-17, a work-in-progress snapshot): removed the CloseApp
   accessibility service, added a `forceStopPackage` probe that always
   reported success, narrowed the re-listen rule to "not understood" only,
   and added `scripts/dev/`. The probe's on-device result was not recorded.

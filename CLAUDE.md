@@ -133,12 +133,12 @@ History, so it isn't rediscovered:
   touches background processes; `forceStopPackage` needs a signature-level
   permission a sideloaded app is not granted.
 - An Accessibility Service that opened Recents and swiped the app's card away
-  was built as a first pass and then **removed** in commit `95353d3` (the
+  was built as a first pass and then **removed** in commit `39e0ad9` (the
   server log shows repeated "close chrome" attempts on 2026-09-14/15; what
   they showed on the phone was not recorded). It is recoverable from
-  `95353d3^` (`accessibility/CloseAppAccessibilityService.kt`, its manifest
+  `39e0ad9^` (`accessibility/CloseAppAccessibilityService.kt`, its manifest
   entry and `res/xml/accessibility_service_config.xml`).
-- `95353d3` replaced it with a reflection probe of `forceStopPackage` that
+- `39e0ad9` replaced it with a reflection probe of `forceStopPackage` that
   reported "Closed X" no matter what happened. Its on-device result was never
   written down. That false success is why this is now an honest Failure.
 
@@ -194,8 +194,7 @@ checks the pipe (server → Ollama → schema-valid JSON), nothing more.
   `./gradlew.bat --stop` free several GB. With the default hosted provider
   nothing needs to be resident, so Ollama can stay stopped.
 - Python deps: `.venv/Scripts/python.exe -m pip install -r requirements.txt`
-  from `brain-server/`. `requirements.txt` is tracked with `git add -f` (see
-  the `*.txt` note below).
+  from `brain-server/`.
 - `scripts/dev/`: `status.sh` (read-only state snapshot), `start-server.sh`,
   `build-install.sh`, `eval-model.py` (model accuracy + latency on fixed
   phrases; makes real, billed requests with the default provider).
@@ -211,20 +210,22 @@ checks the pipe (server → Ollama → schema-valid JSON), nothing more.
   subscription is fine.
 - Installing Python packages is allowed (2026-11-17). If the permission check
   still blocks it, tell the user the exact command to run themselves.
-- A split of this folder into its own repo is planned (`SESSION_NOTES.md` →
-  "START HERE", step 1). The monorepo-specific rules below stop applying once
-  it's done; rewrite them then.
-- Lives in `talthegever/self-using-utils` under `ai/phone agent/`. The repo
-  hosts unrelated projects too — **keep changes scoped to this folder**, and
-  never stage `ai/answerer/chatbots-keys.json` (secrets), `brain-server/.env`
-  (the API key) or the nested repo under `ai/answerer/si_answerer/`. Note the
-  root `.gitignore` has `*.txt`, which silently excludes `design.txt` and
-  `brain-server/requirements.txt` — both are tracked via `git add -f`.
-- Routine local commits and pushes are pre-authorized; the standing limit is
-  **don't delete anything already on the remote**.
-- A `scripts/hooks/pre-push` gate exists (runs both suites, only when a push
-  touches this folder). **Not activated** — needs `git config core.hooksPath
-  "ai/phone agent/scripts/hooks"`, which is repo-wide, hence the user's call.
+- **Standalone repo since 2026-12-13**, at `C:\Users\Lenovo\Desktop\tech\phone-agent`.
+  It was split out of the `talthegever/self-using-utils` monorepo (where it
+  lived under `ai/phone agent/`) with `git subtree split`, so history is kept
+  but **every commit hash changed**: hashes quoted in these docs are the new
+  ones. The old copy is still in the monorepo; it is no longer the source of
+  truth.
+- **No remote yet.** Commit locally; don't add a remote or push unless the
+  user asks. If a remote is added later, the standing limit is **don't
+  delete anything already on a remote** (the old `self-using-utils` remote
+  included).
+- Never commit `brain-server/.env`.
+- `.gitattributes` pins `*.sh`, `gradlew` and `pre-push` to LF: this
+  machine has `core.autocrlf=true`, and a CRLF shell script fails in bash.
+- A `scripts/hooks/pre-push` gate exists (runs both suites). **Not
+  activated**: `git config core.hooksPath scripts/hooks` turns it on; the
+  user's call.
 - The user prefers being told the honest measured result over an optimistic
   one — several decisions above exist *because* a hoped-for win was measured
   and didn't materialize. Say so plainly when that happens.
