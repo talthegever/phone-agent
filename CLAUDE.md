@@ -214,12 +214,13 @@ checks the pipe (server → Ollama → schema-valid JSON), nothing more.
   It was split out of the `talthegever/self-using-utils` monorepo (where it
   lived under `ai/phone agent/`) with `git subtree split`, so history is kept
   but **every commit hash changed**: hashes quoted in these docs are the new
-  ones. The old copy is still in the monorepo; it is no longer the source of
-  truth.
-- **No remote yet.** Commit locally; don't add a remote or push unless the
-  user asks. If a remote is added later, the standing limit is **don't
-  delete anything already on a remote** (the old `self-using-utils` remote
-  included).
+  ones. On 2026-12-14 the old copy (the whole `ai/` folder) was removed from
+  the monorepo; it survives only in that repo's history.
+- **Remote: `talthegever/phone-agent` on GitHub (private)**, created
+  2026-12-14. `gh` is signed in and set up for git, so `git push` works from
+  Claude's shell (`gh` is at `C:\Program Files\GitHub CLI\gh.exe` if it isn't
+  on PATH). Routine local commits are pre-authorized; push when the user
+  asks. Standing limit: **don't delete anything already on a remote**.
 - Never commit `brain-server/.env`.
 - `.gitattributes` pins `*.sh`, `gradlew` and `pre-push` to LF: this
   machine has `core.autocrlf=true`, and a CRLF shell script fails in bash.

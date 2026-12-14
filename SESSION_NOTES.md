@@ -12,8 +12,8 @@ This section is the handoff. Everything below it is the older log.
 - **2026-12-13: split out of the monorepo** into its own repo at
   `C:\Users\Lenovo\Desktop\tech\phone-agent`, history kept (step 1 below is
   done). Commit hashes changed; the ones quoted in these docs were remapped.
-  No remote yet. The commits from `1b1a794` on were never pushed anywhere:
-  the old `talthegever/self-using-utils` remote doesn't have them either.
+  2026-12-14: pushed to the private GitHub repo `talthegever/phone-agent`,
+  and the old copy (`ai/`) was removed from `self-using-utils`.
 - Nothing from the 2026-11-15/16 work has been installed on the phone.
 - The server defaults to `BRAIN_PROVIDER=anthropic` with no key, so it answers
   every command 503. **Out of the box nothing is understood.** The paid API
@@ -24,9 +24,8 @@ This section is the handoff. Everything below it is the older log.
   there's no API key and no per-call bill. Not built, not measured.
 
 ### Steps, in order
-1. **DONE 2026-12-13.** Kept for reference. What remains: decide whether
-   this repo gets a GitHub remote, and whether to remove `ai/phone agent/`
-   from the monorepo (a deletion there, so ask first).
+1. **DONE 2026-12-13/14** (split, GitHub remote, old copy removed). Kept
+   for reference.
    **Split the project out of the monorepo.** Copying the folder loses the
    git history, and the docs point at it (`39e0ad9^` for the CloseApp
    accessibility service, the Whisper revert around 2026-09-11). To keep the
@@ -58,7 +57,9 @@ This section is the handoff. Everything below it is the older log.
    - Decide where the new repo lives (new GitHub repo or local only).
      `talthegever/self-using-utils` stays as is: never delete anything on
      that remote.
-2. **Fix push auth** (GitHub, not GitLab, so `gh`, not `glab`). Either:
+2. **DONE 2026-12-14**: `gh` installed, signed in as talthegever,
+   `gh auth setup-git` run. Kept for reference.
+   **Fix push auth** (GitHub, not GitLab, so `gh`, not `glab`). Either:
    - `git push` from a normal terminal and sign in when the browser window
      opens. If it fails with no window, delete `git:https://github.com`
      under Windows Credential Manager → Windows Credentials and retry. Or:
