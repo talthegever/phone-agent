@@ -1,0 +1,112 @@
+package com.phoneagent.app.rules
+
+import com.phoneagent.app.intent.ActionIntent
+import com.phoneagent.app.intent.ActionIntent.CreateReminder
+import java.time.OffsetDateTime
+import java.time.ZonedDateTime
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class PhoneRulesReminderTest {
+    // A Sunday.
+    private val now = ZonedDateTime.parse("2026-11-15T18:10:00+02:00[Asia/Jerusalem]")
+
+    private fun reminder(title: String, at: String) =
+        CreateReminder(title, OffsetDateTime.parse("2026-${at}:00+02:00"))
+
+    private fun check(table: List<Pair<String, ActionIntent?>>) {
+        val failures = table.mapNotNull { (command, expected) ->
+            val actual = PhoneRules.parse(command, now)
+            if (actual == expected) null else "'$command': expected $expected, got $actual"
+        }
+        assertEquals(emptyList<String>(), failures)
+    }
+
+    private fun checkNull(commands: List<String>) = check(commands.map { it to null })
+
+    @Test
+    fun remindersParse() {
+        check(
+            listOf(
+                "remind me to take out the trash in 20 minutes" to reminder("take out the trash", "11-15T18:30"),
+                "set a reminder to call the bank at 9pm" to reminder("call the bank", "11-15T21:00"),
+                "remind me tomorrow at 8am to take my pills" to reminder("take my pills", "11-16T08:00"),
+                "Remind me to call Dana tomorrow at 8 a.m." to reminder("call Dana", "11-16T08:00"),
+                "remind me at 6 to buy milk and eggs" to reminder("buy milk and eggs", "11-16T06:00"),
+                "remind me in an hour to go to the gym" to reminder("go to the gym", "11-15T19:10"),
+                "set a reminder for 9pm to lock the door" to reminder("lock the door", "11-15T21:00"),
+                "create a reminder for tomorrow at 8am to call Dana" to reminder("call Dana", "11-16T08:00"),
+                "remind me to take 2 pills at 9:00\u202FPM" to reminder("take 2 pills", "11-15T21:00"),
+                "add reminder at 9pm to lock the door" to reminder("lock the door", "11-15T21:00"),
+            ),
+        )
+    }
+
+    @Test
+    fun incompleteOrHalfUnderstoodRemindersAreLeftToTheServer() {
+        checkNull(
+            listOf(
+                "remind me to call mom", "remind me at 9pm", "remind me to at 9pm",
+                "remind me tomorrow at 8 to call mom", "remind me to call mom tomorrow at 8",
+                "remind me to call mom tomorrow", "remind me to buy milk on friday at 6",
+                "remind me to buy milk tmrw at 6",
+                "remind me the day after tomorrow at 8am to call mom",
+                "remind me to call mom the day after tomorrow at 8am",
+                "remind me to take out the trash every friday at 8am",
+                "remind me every day at 8am to take my pills",
+                "remind me to pay rent next friday at 8am",
+                "remind me to pay rent on the 5th at 9am",
+                "remind me to pay rent on the fifth at 9am",
+                "remind me to call mom on december 25 at 9am",
+                "remind me to call mom on christmas at 9am",
+                "remind me to call mom before tomorrow at 8am",
+                "remind me in 20 minutes to call mom at 9pm",
+                "remind me to look at 5 at 6pm",
+                "remind me to call mom at 9pm and open spotify",
+                "remind me to buy milk and open spotify at 9pm",
+                "remind me at 5 no 6 to call mom",
+                "remind me about the meeting at 3pm",
+                "don't remind me to call mom at 9pm",
+                "set a timer for 20 minutes",
+            ),
+        )
+    }
+
+    @Test
+    fun daysDatesAndRepeatsTheTimeDidNotConsumeAreNotSwallowed() {
+        checkNull(
+            listOf(
+                "remind me to exercise everyday at 7am",
+                "remind me to water the plants mondays at 9am",
+                "remind me to water the plants weekdays at 9am",
+                "remind me to water the plants mornings at 9am",
+                "remind me to pay the bill fortnightly at 9am",
+                "remind me to pay the bill quarterly at 9am",
+                "remind me to pay the bill yearly at 9am",
+                "remind me to call mom tonite at 9pm",
+                "remind me to call mom christmas at 9am",
+                "remind me to call mom on my sister's birthday at 9am",
+                "remind me to call mom on our wedding anniversary at 9am",
+                "remind me to pay rent the first at 9am",
+                "remind me to prepare for tomorrow's meeting at 9pm",
+                "remind me to call mom 12-25 at 9am",
+                "remind me to call mom 2026-12-25 at 9am",
+                "remind me to call mom (tomorrow) at 9pm",
+                "remind me at 9pm to call mom tomorrow",
+                "remind me to call mom in 2 hours and a half",
+                "remind me to call mom the coming friday at 9am",
+                "remind me to call mom the following friday at 9am",
+                "remind me to pay rent first friday at 9am",
+                "remind me to water the plants every single friday at 9am",
+                "remind me to water the plants other friday at 9am",
+                "remind me to take my pills starting friday at 9am",
+                "remind me to call mom some friday at 9am",
+                "remind me to call mom weds at 9am",
+                "remind me to call mom 2morrow at 9am",
+                "remind me to call mom the 25 at 9am",
+                "remind me to call mom the twenty-fifth at 9am",
+                "remind me to pay on first of each at 9am",
+            ),
+        )
+    }
+}

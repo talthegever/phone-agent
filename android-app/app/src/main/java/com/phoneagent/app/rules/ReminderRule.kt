@@ -1,0 +1,55 @@
+package com.phoneagent.app.rules
+
+import com.phoneagent.app.intent.ActionIntent
+import java.time.OffsetDateTime
+import java.time.ZonedDateTime
+
+/** "remind me ..." and "set a reminder ...", with the title before the time or after it. */
+internal object ReminderRule {
+    private val VERBS = setOf("set", "create", "add")
+
+    fun match(s: Sentence, now: ZonedDateTime): ActionIntent.CreateReminder? {
+        val verb = s.lower.first()
+        if (verb == "remind") {
+            if (s.lower.getOrNull(1) != "me") return null
+            return if (s.lower.getOrNull(2) == "to") titleFirst(s, 3, now) else timeFirst(s, 2, now, false)
+        }
+        if (verb !in VERBS) return null
+        var at = if (s.lower.getOrNull(1) == "a") 2 else 1
+        if (s.lower.getOrNull(at) != "reminder") return null
+        at++
+        // "add a reminder ... to my calendar" is not a reminder called "my calendar".
+        if ((at until s.lower.size).any { CalendarPhrase.startsAt(s.lower, it) }) return null
+        return if (s.lower.getOrNull(at) == "to") titleFirst(s, at + 1, now) else timeFirst(s, at, now, true)
+    }
+
+    /** TITLE WHEN, from the word at [from]. */
+    private fun titleFirst(s: Sentence, from: Int, now: ZonedDateTime): ActionIntent.CreateReminder? {
+        val split = Title.split(s.lower, from, s.lower.size) { TimePhrase.moment(it, now) } ?: return null
+        return reminder(s, from, split.end, split.time)
+    }
+
+    /** WHEN to TITLE, from the word at [from]. */
+    private fun timeFirst(
+        s: Sentence,
+        from: Int,
+        now: ZonedDateTime,
+        forAllowed: Boolean,
+    ): ActionIntent.CreateReminder? {
+        val to = (from until s.lower.size).firstOrNull { s.lower[it] == "to" } ?: return null
+        val words = s.lower.subList(from, to)
+        val time = if (forAllowed && words.firstOrNull() == "for") {
+            // "for tomorrow at 8am" drops the "for"; in "for 6pm" it stands for "at".
+            val rest = words.drop(1)
+            TimePhrase.moment(rest, now) ?: TimePhrase.moment(listOf("at") + rest, now)
+        } else {
+            TimePhrase.moment(words, now)
+        } ?: return null
+        return reminder(s, to + 1, s.lower.size, time)
+    }
+
+    private fun reminder(s: Sentence, from: Int, to: Int, time: OffsetDateTime): ActionIntent.CreateReminder? {
+        if (!Title.isSafe(s.lower.subList(from, to))) return null
+        return ActionIntent.CreateReminder(s.words.subList(from, to).joinToString(" "), time)
+    }
+}

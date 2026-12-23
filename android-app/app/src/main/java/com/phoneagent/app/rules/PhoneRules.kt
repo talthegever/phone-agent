@@ -30,7 +30,10 @@ object PhoneRules {
 
     fun parse(text: String, now: ZonedDateTime): ActionIntent? {
         val sentence = Sentence.of(text) ?: return null
-        return openOrClose(sentence) ?: call(sentence)
+        return openOrClose(sentence)
+            ?: call(sentence)
+            ?: ReminderRule.match(sentence, now)
+            ?: EventRule.match(sentence, now)
     }
 
     private fun openOrClose(sentence: Sentence): ActionIntent? {
