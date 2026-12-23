@@ -15,7 +15,7 @@ class TimePhraseTest {
 
     private fun at(phrase: String, clock: ZonedDateTime = now) = TimePhrase.moment(words(phrase), clock)
 
-    private fun span(phrase: String) = TimePhrase.span(words(phrase), now)
+    private fun span(phrase: String, clock: ZonedDateTime = now) = TimePhrase.span(words(phrase), clock)
 
     private fun time(local: String) = OffsetDateTime.parse("$local+02:00")
 
@@ -54,6 +54,7 @@ class TimePhraseTest {
             "at 6:75pm", "at 6:5pm", "at 18", "at 08:00", "at 1 2pm", "tomorrow at 8", "today at 6",
             "on wednesday at 6", "tomorrow at midnight", "sunday at 9pm", "next friday at 8am",
             "at 9pm at 10pm", "tomorrow at 8am tomorrow", "at 9pm please", "tomorrow in 20 minutes",
+            "on sunday at 9pm",
         )
         val failures = phrases.mapNotNull { phrase -> at(phrase)?.let { "'$phrase': expected null, got $it" } }
         assertEquals(emptyList<String>(), failures)
@@ -67,6 +68,8 @@ class TimePhraseTest {
             Triple("from 7pm until 8pm", "2026-11-15T19:00", "2026-11-15T20:00"),
             Triple("from 2pm to 3pm", "2026-11-16T14:00", "2026-11-16T15:00"),
             Triple("tomorrow at 3pm", "2026-11-16T15:00", null),
+            Triple("from 7pm till 8pm", "2026-11-15T19:00", "2026-11-15T20:00"),
+            Triple("from 2 p.m. to 3 p.m. on wednesday", "2026-11-18T14:00", "2026-11-18T15:00"),
         )
         val failures = table.mapNotNull { (phrase, start, end) ->
             val expected = TimeSpan(time(start), end?.let { time(it) })
@@ -92,6 +95,49 @@ class TimePhraseTest {
         val beforeJump = ZonedDateTime.parse("2026-03-27T01:00:00+02:00[Asia/Jerusalem]")
         assertNull(at("at 2:30am", beforeJump))
         assertEquals(OffsetDateTime.parse("2026-03-27T04:00:00+03:00"), at("in 2 hours", beforeJump))
+    }
+
+    @Test
+    fun rangeEndingInSummerTimeGapIsRejected() {
+        val beforeJump = ZonedDateTime.parse("2026-03-27T00:30:00+02:00[Asia/Jerusalem]")
+        assertNull(span("from 1am to 2:30am", beforeJump))
+    }
+
+    // On 2026-10-25 the clocks fall back from 02:00 to 01:00, so 01:00-02:00 happens twice.
+
+    @Test
+    fun repeatedClockIsRejectedInTheSecondPass() {
+        val secondPass = ZonedDateTime.parse("2026-10-25T01:10:00+02:00[Asia/Jerusalem]")
+            .withLaterOffsetAtOverlap()
+        assertEquals(OffsetDateTime.parse("2026-10-25T01:10:00+02:00"), secondPass.toOffsetDateTime())
+        val failures = listOf("at 1:30am", "at 1:30", "today at 1:30am").mapNotNull { phrase ->
+            at(phrase, secondPass)?.let { "'$phrase': expected null, got $it" }
+        }
+        assertEquals(emptyList<String>(), failures)
+        assertEquals(OffsetDateTime.parse("2026-10-25T01:30:00+02:00"), at("in 20 minutes", secondPass))
+        assertEquals(OffsetDateTime.parse("2026-10-25T03:00:00+02:00"), at("at 3am", secondPass))
+    }
+
+    @Test
+    fun repeatedClockIsRejectedInTheFirstPass() {
+        val firstPass = ZonedDateTime.parse("2026-10-25T01:50:00+03:00[Asia/Jerusalem]")
+        assertEquals(OffsetDateTime.parse("2026-10-25T01:50:00+03:00"), firstPass.toOffsetDateTime())
+        assertNull(at("at 1:30am", firstPass))
+    }
+
+    @Test
+    fun repeatedClockOnANamedDayIsRejected() {
+        val eveningBefore = ZonedDateTime.parse("2026-10-24T20:00:00+03:00[Asia/Jerusalem]")
+        assertNull(at("tomorrow at 1:30am", eveningBefore))
+        assertNull(span("tomorrow from 12:30am to 1:30am", eveningBefore))
+        assertNull(span("tomorrow from 1:30am to 3am", eveningBefore))
+        assertEquals(
+            TimeSpan(
+                OffsetDateTime.parse("2026-10-24T23:00:00+03:00"),
+                OffsetDateTime.parse("2026-10-24T23:30:00+03:00"),
+            ),
+            span("from 11pm to 11:30pm", eveningBefore),
+        )
     }
 
     @Test

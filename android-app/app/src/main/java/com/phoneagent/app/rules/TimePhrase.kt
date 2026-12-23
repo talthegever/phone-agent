@@ -212,16 +212,17 @@ internal object TimePhrase {
         return resolve(earliest, now)
     }
 
-    private fun isAfter(local: LocalDateTime, now: ZonedDateTime): Boolean =
-        if (now.zone.rules.getValidOffsets(local).isEmpty()) {
-            local.isAfter(now.toLocalDateTime())
-        } else {
-            local.atZone(now.zone).toInstant().isAfter(now.toInstant())
-        }
+    /** Whether any occurrence of [local] is still to come: it happens twice when the clocks fall back. */
+    private fun isAfter(local: LocalDateTime, now: ZonedDateTime): Boolean {
+        val offsets = now.zone.rules.getValidOffsets(local)
+        // A time the clocks skip has no instant, so compare wall clocks.
+        if (offsets.isEmpty()) return local.isAfter(now.toLocalDateTime())
+        return offsets.any { local.toInstant(it).isAfter(now.toInstant()) }
+    }
 
-    /** Null for a wall-clock time that a summer-time jump skips. */
+    /** Null for a wall-clock time that a clock change skips or repeats: it names no single moment. */
     private fun resolve(local: LocalDateTime, now: ZonedDateTime): OffsetDateTime? {
-        if (now.zone.rules.getValidOffsets(local).isEmpty()) return null
-        return local.atZone(now.zone).toOffsetDateTime()
+        val offset = now.zone.rules.getValidOffsets(local).singleOrNull() ?: return null
+        return local.atOffset(offset)
     }
 }
