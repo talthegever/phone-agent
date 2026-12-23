@@ -41,6 +41,10 @@ class ActionExecutor(
         // its own Failure - letting it propagate would have MainActivity's
         // network try/catch misreport it as a server connectivity problem.
         ExecutionResult.Failure("Missing a required permission (${e.message}).")
+    } catch (e: Exception) {
+        // Anything else the phone throws is an execution failure too, not a
+        // server problem.
+        ExecutionResult.Failure("That didn't work on the phone (${e.message}).")
     }
 
     private fun openApp(appName: String): ExecutionResult {
@@ -81,7 +85,20 @@ class ActionExecutor(
 
     private fun createCalendarEvent(action: ActionIntent.CreateCalendarEvent): ExecutionResult {
         if (PastTime.isPast(action.startTime)) {
-            return ExecutionResult.Failure("That start time (${action.startTime}) has already passed.")
+            val start = TimeText.format(action.startTime)
+            return ExecutionResult.Failure("That start time ($start) has already passed.")
+        }
+
+        val givenEnd = action.endTime
+        if (givenEnd != null && EventEnd.isInvalid(action.startTime, givenEnd)) {
+            val start = TimeText.format(action.startTime)
+            return ExecutionResult.Failure(
+                if (givenEnd.isEqual(action.startTime)) {
+                    "That event would end at the same time it starts ($start)."
+                } else {
+                    "That event would end (${TimeText.format(givenEnd)}) before it starts ($start)."
+                },
+            )
         }
 
         val calendarId = defaultCalendarId()
@@ -98,19 +115,21 @@ class ActionExecutor(
             put(CalendarContract.Events.EVENT_TIMEZONE, TimeZone.getDefault().id)
         }
 
-        val uri = context.contentResolver.insert(CalendarContract.Events.CONTENT_URI, values)
+        context.contentResolver.insert(CalendarContract.Events.CONTENT_URI, values)
             ?: return ExecutionResult.Failure("Couldn't create the calendar event.")
 
-        return ExecutionResult.Success("Added \"${action.title}\" to your calendar (event $uri).")
+        val start = TimeText.format(action.startTime)
+        val until = givenEnd?.let { " until ${TimeText.format(it)}" }.orEmpty()
+        return ExecutionResult.Success("Added \"${action.title}\" to your calendar for $start$until.")
     }
 
     private fun createReminder(action: ActionIntent.CreateReminder): ExecutionResult {
         if (PastTime.isPast(action.time)) {
-            return ExecutionResult.Failure("That time (${action.time}) has already passed.")
+            return ExecutionResult.Failure("That time (${TimeText.format(action.time)}) has already passed.")
         }
 
         return if (reminderScheduler.schedule(action.title, action.time)) {
-            ExecutionResult.Success("Reminder set: \"${action.title}\" at ${action.time}.")
+            ExecutionResult.Success("Reminder set: \"${action.title}\" for ${TimeText.format(action.time)}.")
         } else {
             ExecutionResult.Failure("Couldn't schedule the reminder (exact-alarm permission missing?).")
         }
