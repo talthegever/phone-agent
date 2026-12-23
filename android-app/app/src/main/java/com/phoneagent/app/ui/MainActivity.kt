@@ -11,18 +11,17 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.phoneagent.app.action.ActionExecutor
-import com.phoneagent.app.action.ExecutionResult
 import com.phoneagent.app.databinding.ActivityMainBinding
-import com.phoneagent.app.intent.ActionIntent
-import com.phoneagent.app.intent.IntentMapper
+import com.phoneagent.app.intent.CommandInterpreter
+import com.phoneagent.app.intent.Interpretation
 import com.phoneagent.app.network.BrainClient
-import com.phoneagent.app.network.BrainServerException
 import com.phoneagent.app.permissions.PermissionManager
 import com.phoneagent.app.settings.SettingsStore
 import com.phoneagent.app.speech.SpeechModule
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.Locale
 
 /**
  * The whole v1 UI: type or speak a command, see heard -> understood -> did
@@ -124,7 +123,7 @@ class MainActivity : AppCompatActivity() {
         binding.serverStatusText.text = if (settings.isConfigured) {
             "Server: ${settings.serverHost}:${settings.serverPort}"
         } else {
-            "Server not configured - open Settings"
+            "No server - simple commands only (add one in Settings)"
         }
     }
 
@@ -138,59 +137,41 @@ class MainActivity : AppCompatActivity() {
 
     private fun handleCommand(text: String, isVoiceInput: Boolean = false, retryCount: Int = 0) {
         appendLog("heard: $text")
-
-        if (!settings.isConfigured) {
-            appendLog("did: server not configured - open Settings first")
-            return
-        }
-
-        Log.d(TAG, "calling brain server at ${settings.serverHost}:${settings.serverPort}")
+        val interpreter = CommandInterpreter(serverCall())
 
         lifecycleScope.launch {
-            var action: ActionIntent? = null
-            val result = withContext(Dispatchers.IO) {
-                try {
-                    val client = BrainClient(settings.serverHost, settings.serverPort)
-                    val raw = client.parseIntent(text)
-                    Log.d(TAG, "raw response: $raw")
-
-                    val parsed = IntentMapper.fromJson(raw)
-                    action = parsed
-                    withContext(Dispatchers.Main) { appendLog("understood: $parsed") }
-
-                    executor.execute(parsed)
-                } catch (e: BrainServerException) {
-                    // The server was reached but couldn't answer - most
-                    // often its model provider (bad API key, rate limit).
-                    Log.e(TAG, "server reported an error", e)
-                    ExecutionResult.Failure("the server couldn't process that (${e.message})")
-                } catch (e: Exception) {
-                    Log.e(TAG, "request failed", e)
-                    ExecutionResult.Failure("couldn't reach the server (${e.message})")
+            // Decision 2, two cases. NotUnderstood: ask again, since a
+            // misheard command is worth repeating. Understood but the
+            // execution failed (no such app, missing permission, a past
+            // time, ...): show why and stop, as repeating changes nothing.
+            when (val result = withContext(Dispatchers.IO) { interpreter.interpret(text) }) {
+                is Interpretation.Understood -> {
+                    appendLog("understood (${result.source.name.lowercase(Locale.ROOT)}): ${result.action}")
+                    val outcome = withContext(Dispatchers.IO) { executor.execute(result.action) }
+                    appendLog("did: ${outcome.message}")
+                }
+                is Interpretation.NotUnderstood -> {
+                    appendLog("did: ${result.reason}")
+                    result.cause?.let { Log.e(TAG, "server request failed", it) }
+                    appendLog("PhoneAgent: sorry, could you say that again?")
+                    // Bounded: an unreachable server or a persistently
+                    // unrecognized command must not re-trigger the mic forever.
+                    if (isVoiceInput && retryCount < MAX_VOICE_RETRIES) {
+                        startVoiceInput(retryCount + 1)
+                    }
                 }
             }
+        }
+    }
 
-            appendLog("did: ${result.message}")
-
-            // "Could you say that again?" only makes sense when we genuinely
-            // didn't understand the command - the server was unreachable, or
-            // the model itself returned Unknown. Once the model correctly
-            // mapped the command to a real action (OpenApp, CloseApp, ...),
-            // any Failure from here on is an *execution* problem - missing
-            // permission, no matching app/contact, a time already in the
-            // past, CloseApp not being supported, etc. Repeating the exact
-            // same voice command changes nothing in those cases, so we show
-            // the reason (already in the "did:" line above) and stop,
-            // instead of re-prompting and re-opening the mic.
-            val commandWasUnderstood = action != null && action !is ActionIntent.Unknown
-            if (result is ExecutionResult.Failure && !commandWasUnderstood) {
-                appendLog("PhoneAgent: sorry, could you say that again?")
-                // Bounded: an unreachable server or a persistently
-                // unrecognized command must not re-trigger the mic forever.
-                if (isVoiceInput && retryCount < MAX_VOICE_RETRIES) {
-                    startVoiceInput(retryCount + 1)
-                }
-            }
+    /** The server request for [CommandInterpreter], or null when no server is configured. */
+    private fun serverCall(): ((String) -> String)? {
+        if (!settings.isConfigured) return null
+        val host = settings.serverHost
+        val port = settings.serverPort
+        return { text ->
+            Log.d(TAG, "calling brain server at $host:$port")
+            BrainClient(host, port).parseIntent(text).also { Log.d(TAG, "raw response: $it") }
         }
     }
 
