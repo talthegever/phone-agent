@@ -65,9 +65,10 @@ run the on-phone list under "NOT verified yet", step 3, starting with stage 1:
 - Gibberish by voice with no server: re-listens, stops after 2.
 - Watch what speech recognition really writes for times ("6 p.m.", "6:00 PM",
   "ten to six"). Sentences the rules should have caught go into the tests.
- Reminders are lost on
-reboot: `RECEIVE_BOOT_COMPLETED` is declared but nothing re-schedules them.
-Needs the user and the phone.
+
+Then the reboot fix: reminders are lost on reboot, because
+`RECEIVE_BOOT_COMPLETED` is declared but nothing re-schedules them. Needs the
+user and the phone.
 
 **Stage 3: the `claude -p` provider**, `brain/claude_cli_client.py` behind
 `brain/model_client.py`, as **one long-lived process**. Measured 2026-12-23
