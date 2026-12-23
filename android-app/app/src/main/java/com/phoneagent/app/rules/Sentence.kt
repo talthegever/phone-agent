@@ -8,7 +8,8 @@ internal class Sentence private constructor(val words: List<String>, val lower: 
         // \p{Z} covers the no-break spaces speech recognition writes inside times.
         private val SPACES = Regex("[ \\t\\n\\r\\f\\x0B\\p{Z}]+")
         private val JOINERS = setOf("and", "then", "also", "plus", "&")
-        private val VERBS = setOf(
+        /** The words that start a command. */
+        val VERBS = setOf(
             "open", "launch", "close", "call", "dial", "remind", "set", "add", "create", "schedule",
         )
 
@@ -29,11 +30,14 @@ internal class Sentence private constructor(val words: List<String>, val lower: 
             return if (isJoined(lower)) null else Sentence(words, lower)
         }
 
-        /** A joiner, any more joiners or "please", and then a command verb. */
+        /**
+         * A joiner (a word, or punctuation at the end of one), any more joiners or
+         * "please", and then a command verb.
+         */
         private fun isJoined(words: List<String>): Boolean {
             var joining = false
             for (word in words) {
-                val bare = word.trimEnd(',', ';')
+                val bare = word.trimEnd(',', ';', '.', '!', '?')
                 if (joining && bare in VERBS) return true
                 val joiner = word in JOINERS || bare != word
                 joining = joiner || (joining && word == "please")

@@ -15,12 +15,16 @@ object PhoneRules {
     private val APP_WORD = Regex("[\\p{L}\\p{M}0-9'.+&-]+")
     private const val MAX_NAME_WORDS = 4
 
+    /** The longest word ending in "." that can be part of a name: "Dr.", "Mrs.", "J.". */
+    private const val MAX_ABBREVIATION = 4
+
     /** Words that make what follows a longer request rather than a name. */
     private val NOT_IN_A_NAME = (
         "a an and or but then to for from in on at with by if when while after before until till " +
             "unless instead not no don't never wait it this that these those me my him her them us " +
             "up off out back again now later soon please today tomorrow tonight yesterday morning " +
-            "afternoon evening noon midnight every next"
+            "afternoon evening noon midnight every next " +
+            "his your our their via using thanks urgently asap tmrw weekend daily weekly"
         ).split(" ").toSet()
     private val NOT_IN_A_CONTACT = NOT_IN_A_NAME + TimePhrase.NUMBER_WORDS.keys + setOf("the", "of", "zero")
 
@@ -59,8 +63,20 @@ object PhoneRules {
     private fun name(sentence: Sentence, from: Int, to: Int, word: Regex, blocked: Set<String>): String? {
         if (to - from !in 1..MAX_NAME_WORDS) return null
         val words = sentence.words.subList(from, to)
-        if (!words.all { word.matches(it) }) return null
-        if (sentence.lower.subList(from, to).any { it in blocked }) return null
+        if (!words.all { isNameWord(it, word) }) return null
+        val lower = sentence.lower.subList(from, to)
+        if (lower.any { it in blocked }) return null
+        // As the first word these can be a name ("April", "call recorder"); later they are not part of one.
+        if (lower.drop(1).any { isDayMonthOrVerb(it.trimEnd('.')) }) return null
         return words.joinToString(" ")
     }
+
+    /** [allowed] has no digits for contacts, so for them "letter or digit" means a letter. */
+    private fun isNameWord(word: String, allowed: Regex): Boolean =
+        allowed.matches(word) &&
+            word.any { it.isLetterOrDigit() } &&
+            (!word.endsWith(".") || word.length <= MAX_ABBREVIATION)
+
+    private fun isDayMonthOrVerb(word: String): Boolean =
+        word in CalendarWords.ALL || word in Sentence.VERBS
 }

@@ -33,6 +33,7 @@ class PhoneRulesAppAndCallTest {
                 "open google maps" to OpenApp("google maps"),
                 "open 9gag" to OpenApp("9gag"),
                 "close chrome" to CloseApp("chrome"),
+                "open call recorder" to OpenApp("call recorder"),
             ),
         )
     }
@@ -45,6 +46,10 @@ class PhoneRulesAppAndCallTest {
                 "dial mom" to Call("mom", null),
                 "call ביבי" to Call("ביבי", null),
                 "call Dr. Cohen" to Call("Dr. Cohen", null),
+                "call Mrs. J. Cohen" to Call("Mrs. J. Cohen", null),
+                "call April" to Call("April", null),
+                "call May" to Call("May", null),
+                "call Jan Cohen" to Call("Jan Cohen", null),
                 "dial 054-555-1234" to Call(null, "0545551234"),
                 "call 054 555 1234" to Call(null, "0545551234"),
                 "call +972 54-555-1234" to Call(null, "+972545551234"),
@@ -65,6 +70,23 @@ class PhoneRulesAppAndCallTest {
             "start spotify", "start a timer", "what's the weather like",
             "asdkjf random gibberish blah", "open " + "a".repeat(4995),
         )
+        check(commands.map { it to null })
+    }
+
+    @Test
+    fun wordsThatAreNotPartOfANameAreNotSwallowed() {
+        val commands = listOf(
+            // A day or month after the name.
+            "call mom Friday", "open spotify Monday", "call mom sept", "close chrome fri",
+            // A second command.
+            "open spotify call mom", "close chrome open spotify", "open spotify. call mom",
+            "call mom. open spotify", "open spotify. play music",
+            // A word with no letter or digit.
+            "call -", "call '", "open +", "open &", "open AT & T",
+            "call his mom", "call mom via whatsapp",
+        ) + "his your our their via using thanks urgently asap tmrw weekend daily weekly"
+            .split(" ")
+            .flatMap { listOf("call mom $it", "open spotify $it") }
         check(commands.map { it to null })
     }
 }

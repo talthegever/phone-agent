@@ -27,7 +27,8 @@ class SentenceTest {
     @Test
     fun joinedCommandsAreRejected() {
         val joined = listOf(
-            "buy milk and call mom", "buy milk, call mom", "buy milk; remind me",
+            "buy milk and call mom", "remind me to buy milk. call mom at 9pm", "buy milk! call mom",
+            "buy milk? open spotify", "buy milk, call mom", "buy milk; remind me",
             "buy milk and then please open spotify", "buy milk & dial 100", "buy milk plus add eggs",
         )
         joined.forEach { assertNull("'$it'", Sentence.of(it)) }
