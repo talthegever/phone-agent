@@ -82,6 +82,7 @@ class PhoneRulesReminderTest {
                 "remind me to pay the bill bimonthly at 9am",
                 "remind me to work on christmas at 9am",
                 "remind me to tell dana the meeting is at 3pm",
+                "remind me to tell dana the meeting's at 3pm",
                 "remind me to tell dana her flight is tomorrow at 9am",
                 "remind me to tell dana the party is on wednesday at 9pm",
                 "remind me to go to the meeting that starts at 3pm",

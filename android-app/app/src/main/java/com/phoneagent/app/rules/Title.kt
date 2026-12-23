@@ -92,6 +92,8 @@ internal object Title {
         if (words.last() == "on" && words.first() in VERBS_ENDING_IN_ON) return true
         // Alone it is the thing to do: "remind me to leave".
         if (words.size > 1 && words.last() in CLAUSE_VERBS) return false
+        // "the meeting's at 3pm": the same, contracted. Looks like "dana's", so that is refused too.
+        if (words.size > 1 && lower.last().endsWith("'s")) return false
         return words.last() !in DANGLING
     }
 

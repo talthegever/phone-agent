@@ -36,6 +36,7 @@ class PhoneRulesAppAndCallTest {
                 "open call recorder" to OpenApp("call recorder"),
                 "open play store" to OpenApp("play store"),
                 "open google play" to OpenApp("google play"),
+                "open google play store" to OpenApp("google play store"),
             ),
         )
     }

@@ -74,8 +74,9 @@ object PhoneRules {
         if (lower.any { it in blocked }) return null
         // As the first word these can be a name ("April", "call recorder"); later they are not part of one.
         val later = lower.drop(1).map { it.trimEnd('.') }
-        // "google play" is an app, so "play" may end a name.
-        val checked = if (later.lastOrNull() == "play") later.dropLast(1) else later
+        // "google play" and "google play store" are apps, so "play" may end a name or come before "store".
+        val app = later.takeLast(2) == listOf("play", "store") || later.lastOrNull() == "play"
+        val checked = if (app) later - "play" else later
         if (checked.any { isDayMonthOrVerb(it) }) return null
         return words.joinToString(" ")
     }
