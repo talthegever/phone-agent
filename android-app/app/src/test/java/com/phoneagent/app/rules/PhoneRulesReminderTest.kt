@@ -51,6 +51,10 @@ class PhoneRulesReminderTest {
                 "remind me to check on dana at 9pm" to reminder("check on dana", "11-15T21:00"),
                 "remind me to turn the lights on at 9pm" to reminder("turn the lights on", "11-15T21:00"),
                 "remind me to call 050-123-4567 at 9pm" to reminder("call 050-123-4567", "11-15T21:00"),
+                "remind me to call 03-1234567 at 9pm" to reminder("call 03-1234567", "11-15T21:00"),
+                "remind me to call 1-800-123-4567 at 9pm" to reminder("call 1-800-123-4567", "11-15T21:00"),
+                "remind me to call +972-50-123-4567 at 9pm" to
+                    reminder("call +972-50-123-4567", "11-15T21:00"),
                 "remind me to call mom, tomorrow at 8am" to reminder("call mom", "11-16T08:00"),
                 "remind me to call mom; tomorrow at 8am" to reminder("call mom", "11-16T08:00"),
                 "remind me to book a table for 2 at 8pm" to reminder("book a table for 2", "11-15T20:00"),
@@ -66,6 +70,16 @@ class PhoneRulesReminderTest {
     fun timesTheSpeakerDidNotMeanAreNotSet() {
         checkNull(
             listOf(
+                "remind me to renew my passport 12/2026 at 9am",
+                "remind me to renew my passport 12-2026 at 9am",
+                "remind me to renew my passport 25-12-2026 at 9am",
+                "remind me to renew my passport 25-12-26 at 9am",
+                "remind me to renew my passport 2026-12-25 at 9am",
+                "remind me to pay the bill quarterly at 9am",
+                "remind me to pay the bill biweekly at 9am",
+                "remind me to pay the bill bi-weekly at 9am",
+                "remind me to pay the bill bimonthly at 9am",
+                "remind me to work on christmas at 9am",
                 "remind me at 10 to 6 to call mom",
                 "remind me at five to nine to leave",
                 "set a reminder for 10 to 6 to call mom",
