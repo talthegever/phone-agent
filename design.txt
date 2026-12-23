@@ -8,17 +8,20 @@ PhoneAgent is a local, privacy-respecting alternative to Siri/Bixby for a
 Poco (Android) phone, built because no existing Play Store app fits this
 need and a closed-source cloud assistant is not acceptable.
 
-The system is split into two parts:
+The system is split into three parts:
   - An installed Android app that owns the microphone, the UI, and all
     execution of actions on the phone.
+  - Fixed rules inside that app that recognise common phrasings on their
+    own, with no server (since 2026-12-23, see section 4, rules/).
   - A small local server running on the user's PC that owns "understanding"
+    of everything the rules don't match
     — turning a spoken/typed command into a structured intent using an LLM.
     Originally a local model only (no cloud AI, no paid API); since
     2026-11-15 the default is a hosted model, Claude Haiku 5.5, because the
     local one was too slow on this PC (see section 7). The local model is
     still selectable.
 
-The dividing line between the two is deliberate: the AI's job stops at
+The dividing line between app and server is deliberate: the AI's job stops at
 understanding. It never decides what code runs. Execution is handled by
 a fixed, deterministic dispatcher on the phone that only ever performs
 one of a small, enumerable set of actions.
@@ -50,6 +53,12 @@ Non-goals for v1 (see section 13 for roadmap):
     SpeechRecognizer (Android, on-device app)
             |  transcript (plain text)
             v
+    PhoneRules (fixed Kotlin rules, no network)
+            |            \
+            |             \-- whole sentence matches a rule ---> ActionIntent
+            |                                                   (skips the server)
+            |  no rule matches the whole sentence
+            v
     BrainClient  --- HTTP POST /parse-intent { "text", "now" } --->  PC Brain Server
             |                                                              |
             |                                                     model provider:
@@ -75,6 +84,10 @@ Non-goals for v1 (see section 13 for roadmap):
             v
     Result shown in the app's log ("heard -> understood -> did")
 
+With no server configured, the rules still work; a sentence they don't match
+is reported as not understood. The app's log says which side understood a
+command: "understood (phone)" or "understood (server)".
+
 Key property: the PC server's only contract is text-in, bounded-JSON-out.
 It never receives or issues execution instructions, and the phone never
 executes anything the schema validator did not approve. If the model
@@ -94,8 +107,25 @@ speech/SpeechModule.kt
     Wraps Android's SpeechRecognizer. Exposes a plain-text transcript to
     the rest of the app. No NLU logic lives here.
 
+rules/
+    PhoneRules.parse(text, now) -> ActionIntent or null. Pure Kotlin, no
+    Android classes, no network. Null means "no rule matched the whole
+    sentence, ask the server"; a sentence that could be read two ways is
+    also null.
+      - Sentence: splits into words, refuses two commands joined together.
+      - TimePhrase: "in 20 minutes", "at 9pm", "tomorrow at 8am",
+        "from 2pm to 3:30pm", computed from the phone's clock.
+      - Title: refuses a reminder/event title that still holds part of a
+        time or date the rules did not understand.
+      - ReminderRule, EventRule, and open/close/call in PhoneRules.
+
+intent/CommandInterpreter.kt
+    Tries PhoneRules, then the server if one is configured. Returns either
+    an understood ActionIntent and who understood it, or the reason nothing
+    did.
+
 network/BrainClient.kt
-    Retrofit/OkHttp client. POSTs the transcript to the PC Brain Server's
+    OkHttp client. POSTs the transcript to the PC Brain Server's
     /parse-intent endpoint and parses the JSON response.
 
 intent/ActionIntent.kt
@@ -160,10 +190,12 @@ Unknown                 —                     Show "didn't understand" in the 
                                                re-open the mic for a hands-free retry      never a best-guess action.
 -----------------------------------------------------------------------------
 
-An unreachable server is treated the same way as Unknown (ask again, re-open
-the mic for a spoken command, at most 2 retries). A command that WAS
+An unreachable server, and a sentence no rule matches when no server is
+configured, are treated the same way as Unknown (ask again, re-open the mic
+for a spoken command, at most 2 retries). A command that WAS
 understood but failed to execute (e.g. "no installed app matches that name",
-a time already in the past, CloseApp) shows its reason and stops - repeating
+a time already in the past, an event that ends before it starts, CloseApp)
+shows its reason and stops - repeating
 the same sentence would not change the outcome. Either way nothing is
 silently dropped, and both are fixed rules rather than the model guessing at
 what the user meant.
@@ -291,10 +323,15 @@ phone agent/
             ui/            (MainActivity, SettingsActivity)
             speech/        (SpeechModule)
             network/       (BrainClient)
-            intent/        (ActionIntent, IntentMapper)
+            intent/        (ActionIntent, IntentMapper, CommandInterpreter)
+            rules/         (PhoneRules, Sentence, TimePhrase, Title,
+                            ReminderRule, EventRule, CalendarPhrase,
+                            CalendarWords)
             resolver/      (AppResolver, ContactResolver)
-            action/        (ActionExecutor, ExecutionResult)
-            reminder/      (ReminderScheduler, ReminderReceiver, NotificationHelper)
+            action/        (ActionExecutor, ExecutionResult, PastTime,
+                            EventEnd, TimeText)
+            reminder/      (ReminderScheduler, ReminderIds, ReminderReceiver,
+                            NotificationHelper)
             permissions/   (PermissionManager)
             settings/      (SettingsStore)
             util/          (Fuzzy)
@@ -321,7 +358,10 @@ TIER 1 - fast, automated, no device (this is the pre-push gate):
   (incl. the phone-clock and 503 paths), provider selection, the request
   each provider builds and how its response is read (SDK clients mocked),
   logging config (incl. a regression test for UTF-8 log mangling), and on
-  the Kotlin side IntentMapper, Fuzzy, ActionIntent, ExecutionResult.
+  the Kotlin side the phone rules (tables of sentences with a fixed clock,
+  including many that must NOT match), CommandInterpreter with a fake
+  server, IntentMapper, Fuzzy, reminder ids and the time checks.
+  Server tests log to a temporary directory, not brain-server/logs/.
   Deliberately NOT unit-tested: ActionExecutor, AppResolver,
   ContactResolver. These need real Android framework objects
   (PackageManager, ContentResolver). Mocking them would test the mocks,
@@ -358,7 +398,9 @@ TIER 2 - on a real device, manually:
   connections from devices on the local network. It has no authentication
   of its own, so anything on the LAN can send it commands to parse (and,
   with the hosted provider, spend API credit).
-- With the default hosted provider, the TEXT of each command is sent to
+- A command the phone's rules match never leaves the phone as text (speech
+  recognition aside).
+- With the default hosted provider, the TEXT of every other command is sent to
   Anthropic's API - including whatever it mentions (a contact's name, a
   reminder's title). This is an explicit, user-confirmed tradeoff made on
   2026-11-15: usable speed beats keeping understanding fully local.

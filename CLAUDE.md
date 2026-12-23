@@ -15,7 +15,7 @@ HyperOS)**. Two halves:
 
 - **`android-app/`** (Kotlin) — owns the mic, the UI, and *all execution*.
 - **`brain-server/`** (Python/FastAPI on the user's PC) — owns *understanding
-  only*. Since 2026-11-15 the model is a hosted one (Claude Haiku 5.5, see
+  only*, for what the phone's own rules don't match (decision 8). Since 2026-11-15 the model is a hosted one (Claude Haiku 5.5, see
   decision 4); the original local Ollama model is still there behind a switch.
 
 The original motivation was reading messages off the screen. That's **v2** —
@@ -47,14 +47,16 @@ emit, but it is **not** one of the three gates and must not replace any of
 them — `schema.py` still decides.
 
 ### 2. Not understood → ask again; understood but failed → say why and stop
-When a command was **not understood** — the model returned `Unknown`, or the
-server couldn't be reached — the app says "could you say that again?" and, if
+When a command was **not understood** — the model returned `Unknown`, the
+server couldn't be reached, or no rule matched and no server is configured —
+the app says "could you say that again?" and, if
 the command was spoken, re-opens the mic, capped at 2 retries so an unreachable
 server can't loop forever. Added because the user watched a misunderstood
 command get silently dropped.
 
 When the command **was** understood but execution failed (no matching app or
-contact, missing permission, a time already in the past, CloseApp), the app
+contact, missing permission, a time already in the past, an event that ends
+before it starts, CloseApp), the app
 shows the reason and stops. Repeating the same sentence wouldn't change the
 outcome, so it doesn't re-open the mic. Both rules are fixed and deterministic;
 neither is the model guessing. Nothing is ever silently dropped.
@@ -173,14 +175,34 @@ on-device, not mocked — mocking them would test the mocks. The model's
 checks the pipe (server → Ollama → schema-valid JSON), nothing more.
 
 ### 8. Fixed rules on the phone first, the model as fallback
-Agreed with the user 2026-12-23; **not built yet**. The five actions are narrow
-enough that common phrasings can be recognised by plain Kotlin rules: instant,
-free, and working with no server. Only what no rule matches goes to the server.
+Agreed with the user and **built 2026-12-23, not yet tried on the phone**. The
+five actions are narrow enough that common phrasings can be recognised by plain
+Kotlin rules: instant, free, and working with no server. Only what no rule
+matches goes to the server.
+
+Code: `rules/PhoneRules.parse(text, now) -> ActionIntent?`, called by
+`intent/CommandInterpreter`. The plan with the full grammar is
+`docs/superpowers/plans/2026-12-23-phone-rules.md`; the tables in the
+`PhoneRules*Test` classes are the current truth.
 
 - Why: the user needs the agent away from home and with the PC off, and even
   the best measured model path costs seconds per command.
-- A rule matches the **whole** sentence or not at all. A partial match must go
-  to the server, never be acted on.
+- A rule matches the **whole** sentence or not at all. A partial match, or a
+  sentence that can be read two ways, must go to the server, never be acted on.
+  A needless miss is cheap; a reminder at the wrong time is not.
+- `Title.isSafe` is what enforces that for reminders and events: a day, date or
+  duration the time parser didn't consume stays in the title, and the title is
+  then refused ("remind me to call mom **the day after** tomorrow at 8am"). Its
+  word lists can't be complete, so the result line always shows the chosen day
+  and time.
+- Time defaults (the first two set by the user): "at 6" with no am/pm and no day
+  is the next 6 o'clock to come; "tomorrow at 8" with no am/pm goes to the
+  server. Likewise "at 9pm" once 9pm has passed is tomorrow; a weekday that is
+  today's, and a clock time that a summer-time change skips or repeats, go to
+  the server.
+- In `rules/`, write regex classes out (`[0-9]`, `[a-z]`, `\p{L}`). Android's
+  engine reads `\b`, `\w` and `\d` as Unicode and the desktop JVM doesn't, so
+  a passing JVM test wouldn't prove anything about the phone.
 - Rules produce the same sealed `ActionIntent`, so decision 1 is unchanged.
 - The server may move off this PC (a VM or a friend's desktop). It has no
   authentication today; add it before it leaves the home LAN.

@@ -9,14 +9,15 @@ stale; check before trusting it.
 This section is the handoff. Everything below it is the older log.
 
 ### Where things stand
-- Repo clean, pushed to the private GitHub repo `talthegever/phone-agent`
-  (split from the monorepo 2026-12-13/14). `gh` is signed in; push works.
-- Re-run 2026-12-23: server `pytest` 57 passed (1 live test deselected),
-  Android 40 JVM tests passed, `assembleDebug` OK. No real model or phone is
-  in those numbers.
-- Nothing from the 2026-11-15/16 work has been installed on the phone.
-- The server still defaults to `BRAIN_PROVIDER=anthropic` with no key, so it
-  answers every command 503. **Out of the box nothing is understood.**
+- **Stage 1 is built, on branch `feature/phone-rules`** (local: not merged, not
+  pushed). `main` is still the state before it.
+- Run 2026-12-23 at the end of stage 1: server `pytest` 59 passed (1 live
+  test deselected), Android 85 JVM tests passed, `assembleDebug` OK.
+- **Nothing since 2026-11-15 has been installed on the phone**, stage 1
+  included. No real speech, phone or model is in those numbers.
+- Common commands need no server now. Anything the rules don't match still
+  gets no answer out of the box: the server defaults to
+  `BRAIN_PROVIDER=anthropic` with no key and answers 503.
 
 ### What the user decided (2026-12-23)
 - The agent must work away from home and with the PC off. Hosting the server
@@ -30,41 +31,41 @@ This section is the handoff. Everything below it is the older log.
   `superpowers:subagent-driven-development`.
 
 ### Stages
-**Stage 1: rules on the phone, plus two bugs. NEXT; no plan written yet.**
+**Stage 1: rules on the phone, plus two bugs. BUILT 2026-12-23.**
+What it does and why is in `CLAUDE.md` decision 8; the exact sentences are the
+tables in the `PhoneRules*Test` classes.
+- Log lines now say `understood (phone)` or `understood (server)`.
+- With no server and no matching rule the app says so and asks again (at most
+  2 voice retries), as for any command it didn't understand.
+- Reminders get a unique, persisted id, so the same title twice is two
+  reminders. An event whose end isn't after its start is refused with the
+  reason. Both were found by reading the code and never reproduced on the
+  phone.
+- Results show the time as `Sun 15 Nov, 18:30`.
+- Server tests log to a temporary directory.
 
-A pure Kotlin parser, `(text, now) -> ActionIntent?`, tried before the
-server. `null` means "no rule matched, ask the server".
-- It runs before `MainActivity`'s "server not configured" check, so simple
-  commands work with no server at all.
-- It covers all five actions. "close X" still ends in decision 5b's honest
-  refusal.
-- **Match the whole sentence or return `null`.** Never act on part of a
-  command. Things that must return `null`: two commands joined together
-  ("call mom and open spotify"), "call me an uber", a reminder or event with
-  no time, any unrecognised time wording.
-- Only "open"/"launch" open apps. "start" is too ambiguous ("start a timer").
-- Times are computed in Kotlin from `now`: "in 20 minutes", "in an hour",
-  "at 9pm", "tomorrow at 8am", weekday + time, "from 2pm to 3:30pm". Accept
-  what speech recognition writes ("6 p.m.", "6:00 PM").
-- Default, not explicitly confirmed by the user: a bare "at 6" today means
-  the next 6 o'clock to come, and the result line shows the chosen time. A
-  bare hour on another day ("tomorrow at 8") goes to the server.
-- The log line should show whether the phone or the server understood it.
-- Test-first, plain JVM tests. The phrases in `scripts/dev/eval-model.py` are
-  a starting set; add negatives.
+Known limits, on purpose (all of these go to the server):
+- "tonight", "in the morning", dates ("on the 5th"), days or weeks from now,
+  repeating reminders, "from 2 to 3pm", today's own weekday name.
+- Reminder and event titles with "before", "after" or "until" ("take my pills
+  after dinner at 8pm"), and most titles that mention another time.
+- "call the bank", "call my mom", and names with words such as "at" or "on".
 
-Bugs found by reading the code (not reproduced on the phone):
-- `ReminderScheduler` uses `title.hashCode()` as the alarm and notification
-  id, so a second reminder with the same title replaces the first. Needs a
-  unique id per reminder.
-- A calendar event whose end is not after its start is not checked. It was
-  understood, so it should be a `Failure` with a reason (decision 2).
+Worth asking the user: "add lunch with dana at 1", said in the evening, is 1 at
+night, because "at 1" is the next 1 o'clock to come. The result shows 01:00.
 
-Small cleanup in the same stage: server tests write into the real
-`brain-server/logs/server.log`; `design.txt` needs the new flow.
-
-**Stage 2: phone check-through and reminders after reboot.** Install and run
-the on-phone list under "NOT verified yet", step 3. Reminders are lost on
+**Stage 2: phone check-through and reminders after reboot. NEXT.** Install and
+run the on-phone list under "NOT verified yet", step 3, starting with stage 1:
+- With no server set in Settings, typed then spoken: "open chrome", "close
+  chrome" (refusal, no re-listen), "call" + a contact, "remind me to test in 2
+  minutes", "remind me to test at 6", "add a dentist appointment tomorrow at
+  3pm" (check the event in the calendar app).
+- Two reminders with the same title a minute apart: both must fire, as two
+  notifications.
+- Gibberish by voice with no server: re-listens, stops after 2.
+- Watch what speech recognition really writes for times ("6 p.m.", "6:00 PM",
+  "ten to six"). Sentences the rules should have caught go into the tests.
+ Reminders are lost on
 reboot: `RECEIVE_BOOT_COMPLETED` is declared but nothing re-schedules them.
 Needs the user and the phone.
 
@@ -183,6 +184,8 @@ decision 4. To run today: `BRAIN_PROVIDER=ollama` in `brain-server/.env`.
    Firewall inbound rule for TCP 8787.
 
 ### Known gaps, deliberately not addressed
+- Rotating the phone or leaving the screen for good while a command is waiting
+  for the server drops that command silently (it runs in the Activity's scope).
 - Reminders don't survive a reboot (`RECEIVE_BOOT_COMPLETED` is declared but
   nothing re-schedules them).
 - The brain server has no authentication; anything on the LAN can use it.
