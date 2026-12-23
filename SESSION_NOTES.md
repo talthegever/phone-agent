@@ -4,108 +4,110 @@
 file is the log of what is actually built and verified versus not. It goes
 stale; check before trusting it.
 
-## START HERE — next steps as of 2026-12-13
+## START HERE — agreed direction as of 2026-12-23
 
 This section is the handoff. Everything below it is the older log.
 
 ### Where things stand
-- **2026-12-13: split out of the monorepo** into its own repo at
-  `C:\Users\Lenovo\Desktop\tech\phone-agent`, history kept (step 1 below is
-  done). Commit hashes changed; the ones quoted in these docs were remapped.
-  2026-12-14: pushed to the private GitHub repo `talthegever/phone-agent`,
-  and the old copy (`ai/`) was removed from `self-using-utils`.
+- Repo clean, pushed to the private GitHub repo `talthegever/phone-agent`
+  (split from the monorepo 2026-12-13/14). `gh` is signed in; push works.
+- Re-run 2026-12-23: server `pytest` 57 passed (1 live test deselected),
+  Android 40 JVM tests passed, `assembleDebug` OK. No real model or phone is
+  in those numbers.
 - Nothing from the 2026-11-15/16 work has been installed on the phone.
-- The server defaults to `BRAIN_PROVIDER=anthropic` with no key, so it answers
-  every command 503. **Out of the box nothing is understood.** The paid API
-  was declined (decision 4). Workaround today: `BRAIN_PROVIDER=ollama` in
-  `brain-server/.env` (slow: 4–47s).
-- **Chosen direction (2026-11-17): use the Claude Code CLI (`claude -p`) as
-  the model provider.** It runs on the user's existing Claude subscription, so
-  there's no API key and no per-call bill. Not built, not measured.
+- The server still defaults to `BRAIN_PROVIDER=anthropic` with no key, so it
+  answers every command 503. **Out of the box nothing is understood.**
 
-### Steps, in order
-1. **DONE 2026-12-13/14** (split, GitHub remote, old copy removed). Kept
-   for reference.
-   **Split the project out of the monorepo.** Copying the folder loses the
-   git history, and the docs point at it (`39e0ad9^` for the CloseApp
-   accessibility service, the Whisper revert around 2026-09-11). To keep the
-   history, from the monorepo root:
-   ```bash
-   git subtree split --prefix="ai/phone agent" -b phoneagent-only
-   # then, in an empty folder:
-   git init && git pull <path-to-self-using-utils> phoneagent-only
-   ```
-   Commit hashes change in the new repo, so update the hashes quoted in
-   `CLAUDE.md` / this file (`git log --oneline` + match by message). If the
-   history isn't wanted, a plain folder copy plus `git init` is fine.
-   After splitting:
-   - The monorepo's root `.gitignore` (`*.txt`, `.idea/`) no longer applies.
-     `brain-server/` and `android-app/` have their own `.gitignore` files.
-     Add a root one with `.idea/`. `design.txt` and `requirements.txt` then
-     need no `git add -f`.
-   - Gitignored files aren't in the subtree: `brain-server/.env` (blank),
-     `brain-server/.venv` (rebuild: `python -m venv .venv` +
-     `pip install -r requirements.txt`), `android-app/local.properties`
-     (Android Studio recreates it, or `sdk.dir=C\:\\Users\\Lenovo\\AppData\\Local\\Android\\Sdk`).
-   - Rewrite the "Working agreements" in `CLAUDE.md`: the monorepo-only rules
-     (scope to this folder, `ai/answerer/...` secrets, the nested repo,
-     repo-wide `core.hooksPath`) stop applying. In the new repo the pre-push
-     hook can be enabled with `git config core.hooksPath scripts/hooks`.
-   - Claude's auto-memory is keyed to the folder path and won't follow. The
-     one memory that matters is now in `CLAUDE.md` (working agreements: no
-     paid API usage).
-   - Decide where the new repo lives (new GitHub repo or local only).
-     `talthegever/self-using-utils` stays as is: never delete anything on
-     that remote.
-2. **DONE 2026-12-14**: `gh` installed, signed in as talthegever,
-   `gh auth setup-git` run. Kept for reference.
-   **Fix push auth** (GitHub, not GitLab, so `gh`, not `glab`). Either:
-   - `git push` from a normal terminal and sign in when the browser window
-     opens. If it fails with no window, delete `git:https://github.com`
-     under Windows Credential Manager → Windows Credentials and retry. Or:
-   - `winget install --id GitHub.cli`, reopen the terminal,
-     `gh auth login` (GitHub.com → HTTPS → authenticate Git → browser),
-     `gh auth setup-git`. After that Claude can push on its own too.
-3. **Build the `claude -p` provider** as `brain/claude_cli_client.py` behind
-   `brain/model_client.py` (add a branch in `_provider()`, e.g.
-   `BRAIN_PROVIDER=claude_cli`, and make it the default once measured). It runs
-   `claude -p` as a subprocess. Flags to try, all confirmed to exist in
-   `claude --help` on v2.1.326:
-   - `--model haiku` (or `claude-haiku-5-5`), `--effort low`
-   - `--system-prompt "<prompt.SYSTEM_PROMPT>"` to replace Claude Code's big
-     default prompt. This is the main latency lever.
-   - `--json-schema '<INTENT_SCHEMA>'` and `--output-format json`. The answer is
-     inside the JSON envelope. `schema.py` still validates it (decision 1:
-     the schema narrows, it is not a gate).
-   - `--tools ""` (or `--disallowedTools` for everything) so it can't run
-     anything, plus `--no-session-persistence`, `--strict-mcp-config`,
-     `--setting-sources ""`, so it doesn't load MCP servers, settings or
-     CLAUDE.md from the server's folder.
-   - **Do not use `--bare`:** it only accepts `ANTHROPIC_API_KEY`, never the
-     subscription login.
-   Things to measure or verify. Record them here and in decision 4:
-   - Latency per call. The budget is **≤5s end to end**. Each call starts a
-     new Node process, and the phone's read timeout is 60s.
-   - Accuracy, with `scripts/dev/eval-model.py`.
-   - That the subscription login works from the server process (the CLI must
-     be signed in as the same Windows user).
-   - That usage limits are shared with interactive Claude Code use.
-   - That the subscription terms allow this personal use.
-   - That "close chrome" stays `CloseApp`.
-   If one subprocess per call is too slow, the next lever is one long-lived
-   `claude -p --input-format stream-json --output-format stream-json`
-   process fed one command at a time (unmeasured).
-4. **Move time arithmetic out of the model** (any provider): models are bad
-   at "in 20 minutes" at 18:10 (decision 4). Today `prompt.py` asks the model
-   to resolve relative times into absolute ones. Better: the model emits an
-   offset or the time phrase, and `schema.py`/Python computes the absolute
-   time from the phone's `now`. Do this test-first; it's pure logic.
-5. **Phone check-through.** The old step 3 below still applies unchanged. It
-   works with any provider that answers.
-6. Optional fallbacks if `claude -p` fails the 5s budget: a free hosted API
-   tier (Groq, Gemini, OpenRouter free, GitHub Models; terms, limits and
-   data use unverified), a 0.5b/1.5b local model with capped output, or
-   plain regex rules for the 6 intents with the model only as fallback.
+### What the user decided (2026-12-23)
+- The agent must work away from home and with the PC off. Hosting the server
+  elsewhere (a VM, or a friend's always-on desktop) is acceptable.
+- Message content may be sent to Claude when needed.
+- No strict priority between features; work stage by stage toward a complete
+  agent.
+- Architecture agreed: fixed rules on the phone first, Claude as the fallback
+  (`CLAUDE.md` decision 8). Start with the rules.
+- Process: `superpowers:writing-plans`, then
+  `superpowers:subagent-driven-development`.
+
+### Stages
+**Stage 1: rules on the phone, plus two bugs. NEXT; no plan written yet.**
+
+A pure Kotlin parser, `(text, now) -> ActionIntent?`, tried before the
+server. `null` means "no rule matched, ask the server".
+- It runs before `MainActivity`'s "server not configured" check, so simple
+  commands work with no server at all.
+- It covers all five actions. "close X" still ends in decision 5b's honest
+  refusal.
+- **Match the whole sentence or return `null`.** Never act on part of a
+  command. Things that must return `null`: two commands joined together
+  ("call mom and open spotify"), "call me an uber", a reminder or event with
+  no time, any unrecognised time wording.
+- Only "open"/"launch" open apps. "start" is too ambiguous ("start a timer").
+- Times are computed in Kotlin from `now`: "in 20 minutes", "in an hour",
+  "at 9pm", "tomorrow at 8am", weekday + time, "from 2pm to 3:30pm". Accept
+  what speech recognition writes ("6 p.m.", "6:00 PM").
+- Default, not explicitly confirmed by the user: a bare "at 6" today means
+  the next 6 o'clock to come, and the result line shows the chosen time. A
+  bare hour on another day ("tomorrow at 8") goes to the server.
+- The log line should show whether the phone or the server understood it.
+- Test-first, plain JVM tests. The phrases in `scripts/dev/eval-model.py` are
+  a starting set; add negatives.
+
+Bugs found by reading the code (not reproduced on the phone):
+- `ReminderScheduler` uses `title.hashCode()` as the alarm and notification
+  id, so a second reminder with the same title replaces the first. Needs a
+  unique id per reminder.
+- A calendar event whose end is not after its start is not checked. It was
+  understood, so it should be a `Failure` with a reason (decision 2).
+
+Small cleanup in the same stage: server tests write into the real
+`brain-server/logs/server.log`; `design.txt` needs the new flow.
+
+**Stage 2: phone check-through and reminders after reboot.** Install and run
+the on-phone list under "NOT verified yet", step 3. Reminders are lost on
+reboot: `RECEIVE_BOOT_COMPLETED` is declared but nothing re-schedules them.
+Needs the user and the phone.
+
+**Stage 3: the `claude -p` provider**, `brain/claude_cli_client.py` behind
+`brain/model_client.py`, as **one long-lived process**. Measured 2026-12-23
+on this PC, CLI v2.1.331, Haiku, effort low, 4-5 phrases per mode, model step
+only (no speech recognition or network). All answers were correct,
+including "in 20 minutes":
+
+| Mode | Seconds per command |
+|---|---|
+| New process per command | 5.2-7.0 (the API itself was 0.8-2.0) |
+| One long-lived process | 2.5-4.9 |
+
+- Flags used: `-p --model haiku --effort low --tools ""
+  --no-session-persistence --strict-mcp-config --setting-sources ""
+  --system-prompt-file <file>`, plus `--input-format stream-json
+  --output-format stream-json --verbose` for the long-lived mode. The prompt
+  went in by file to avoid quoting problems in the Windows `.cmd` shim.
+- `--json-schema` was not tried. `schema.py` still validates (decision 1).
+- **Do not use `--bare`:** it only accepts `ANTHROPIC_API_KEY`, never the
+  subscription login.
+- The long-lived process keeps earlier commands in its context, so it needs
+  periodic recycling, and a restart if it dies.
+- Anthropic's help article 15036540 said on 2026-12-23 that a planned separate
+  credit for `claude -p` is paused and usage counts against the normal plan
+  limits. That page has been changing; re-check before building.
+- Still open: a full `eval-model.py` run, and whether the terms cover this
+  use on a hosted machine.
+
+**Stage 4: reachable from anywhere.** Choose the host with the user. To weigh:
+- The server has no authentication. Add it before it leaves the home LAN.
+- A private network such as Tailscale avoids opening a port to the internet.
+- The Claude login lives on whichever machine runs the CLI, so on a friend's
+  desktop that friend could use it. A VM avoids that but may cost money: lead
+  with free options.
+
+**Stage 5: messages, the original motivation.** Read them from notifications
+(`NotificationListenerService`) before trying screen reading, with spoken
+answers (TTS).
+
+**Later:** launch as the phone's default assistant by long-press (untested on
+HyperOS), CloseApp, screen reading, wake word, direct dialling.
 
 ## State as of 2026-11-15
 
@@ -168,9 +170,7 @@ decision 4. To run today: `BRAIN_PROVIDER=ollama` in `brain-server/.env`.
    Unknowns this will settle: whether the API accepts `INTENT_SCHEMA` with
    `anyOf` at the root, the real latency, and whether relative
    times come back right. Record the numbers in `CLAUDE.md` decision 4.
-2. **Push.** Commits from `1b1a794` on are local only: on 2026-11-16
-   `git push` failed with "Invalid username or token" — the token stored in
-   Git Credential Manager is no longer accepted and needs a fresh sign-in.
+2. **Push: done 2026-12-14.**
 3. **On the phone** (nothing from this session has been installed on it):
    `scripts/dev/build-install.sh`, then typed and spoken:
    open chrome / camera / settings; call a contact and a number; add a
@@ -198,8 +198,7 @@ decision 4. To run today: `BRAIN_PROVIDER=ollama` in `brain-server/.env`.
   and permissions.
 - RAM is tight (16GB). With the hosted provider Ollama can stay stopped;
   `./gradlew.bat --stop` frees the Gradle daemon.
-- GitHub push auth goes through Git Credential Manager. As of 2026-11-16 the
-  stored token is rejected; see "NOT verified yet", step 2.
+- `gh` is signed in and set up for git, so `git push` works.
 
 ## History (2026-09-08 to 2026-09-17)
 - `ea6184b` v1 app + server; `57e34e3` tests + pre-push hook.

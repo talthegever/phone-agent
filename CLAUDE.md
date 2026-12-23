@@ -85,9 +85,14 @@ then reverted on 2026-09-11.** Don't rebuild it without new information.
 >
 > **Update 2026-11-17: the chosen direction is the Claude Code CLI**
 > (`claude -p` as a subprocess, Haiku at low effort), which runs on the
-> user's existing Claude subscription with no key and no per-call bill. It is
-> not built or measured yet, and the ≤5s budget is the test. Plan and flags:
-> `SESSION_NOTES.md` → "START HERE", step 3.
+> user's existing Claude subscription with no key and no per-call bill. The
+> budget is ≤5s.
+>
+> **Update 2026-12-23: measured, not built.** A new process per command took
+> 5.2–7.0s (over budget); one long-lived process took 2.5–4.9s. Small sample,
+> model step only, all answers correct. So: build it long-lived, and use it as
+> the fallback behind the phone's rules (decision 8). Details:
+> `SESSION_NOTES.md` → "START HERE", stage 3.
 
 On **2026-11-15** the user chose to stop fighting local-model latency and use a
 hosted API: **Claude Haiku 5.5** (`claude-haiku-5-5`) through the official
@@ -166,6 +171,20 @@ Fast JVM/pytest tests for pure logic; **no Robolectric**. `ActionExecutor`,
 on-device, not mocked — mocking them would test the mocks. The model's
 *judgment* isn't unit-tested either; one opt-in `pytest -m live` smoke test
 checks the pipe (server → Ollama → schema-valid JSON), nothing more.
+
+### 8. Fixed rules on the phone first, the model as fallback
+Agreed with the user 2026-12-23; **not built yet**. The five actions are narrow
+enough that common phrasings can be recognised by plain Kotlin rules: instant,
+free, and working with no server. Only what no rule matches goes to the server.
+
+- Why: the user needs the agent away from home and with the PC off, and even
+  the best measured model path costs seconds per command.
+- A rule matches the **whole** sentence or not at all. A partial match must go
+  to the server, never be acted on.
+- Rules produce the same sealed `ActionIntent`, so decision 1 is unchanged.
+- The server may move off this PC (a VM or a friend's desktop). It has no
+  authentication today; add it before it leaves the home LAN.
+- Message content may be sent to Claude when a feature needs it.
 
 ---
 
