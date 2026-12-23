@@ -36,6 +36,9 @@ Enforced in three places on purpose (belt *and* suspenders):
 2. `IntentMapper` on the phone re-validates rather than trusting the server.
 3. The sealed class makes "some other action" a compile error.
 
+The phone's own rules (decision 8) skip 1 and 2, which guard against model
+output: they are fixed code and build the sealed class directly.
+
 **Never** add a freeform/passthrough intent, let the model emit a package name
 or phone number directly, or build an action dynamically from model output.
 Slot values are raw text (`"spotify"`); resolving that to a real package or
@@ -56,9 +59,8 @@ command get silently dropped.
 
 When the command **was** understood but execution failed (no matching app or
 contact, missing permission, a time already in the past, an event that ends
-before it starts, CloseApp), the app
-shows the reason and stops. Repeating the same sentence wouldn't change the
-outcome, so it doesn't re-open the mic. Both rules are fixed and deterministic;
+before it starts, CloseApp), the app shows the reason and stops. Repeating the
+same sentence wouldn't change the outcome, so it doesn't re-open the mic. Both rules are fixed and deterministic;
 neither is the model guessing. Nothing is ever silently dropped.
 
 ### 3. Android's `SpeechRecognizer`, not Whisper — speed over multilingual

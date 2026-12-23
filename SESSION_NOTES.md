@@ -47,6 +47,10 @@ tables in the `PhoneRules*Test` classes.
 Known limits, on purpose (all of these go to the server):
 - "tonight", "in the morning", dates ("on the 5th"), days or weeks from now,
   repeating reminders, "from 2 to 3pm", today's own weekday name.
+- "tomorrow at 10:30" (no am/pm), "remind me to call mom 9pm" (no "at"),
+  "set a reminder for dinner at 7pm", "can you open spotify", "put a meeting".
+- An event said as "from 3pm to 2pm": the phone treats it as misheard, so the
+  "ends before it starts" reason appears only for the server's answers.
 - Reminder and event titles with "before", "after" or "until" ("take my pills
   after dinner at 8pm"), and most titles that mention another time.
 - "call the bank", "call my mom", and names with words such as "at" or "on".
@@ -178,7 +182,8 @@ decision 4. To run today: `BRAIN_PROVIDER=ollama` in `brain-server/.env`.
    open chrome / camera / settings; call a contact and a number; add a
    calendar event; a 2-minute reminder (also with the app swiped away);
    gibberish by voice (re-listen, stops after 2); "close chrome" (honest
-   refusal, no re-listen); server stopped and bad key (clear error).
+   refusal, no re-listen); server stopped and bad key (clear error; use a
+   sentence no rule matches, such as "what's the weather like").
    Watch for: system apps with Hebrew labels not matching English names
    (`AppResolver`), and whether the `en-US` pin changes the transcripts.
 4. Daily use without USB: PC's LAN IP in the app's Settings + a Windows

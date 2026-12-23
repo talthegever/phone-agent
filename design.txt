@@ -90,7 +90,9 @@ command: "understood (phone)" or "understood (server)".
 
 Key property: the PC server's only contract is text-in, bounded-JSON-out.
 It never receives or issues execution instructions, and the phone never
-executes anything the schema validator did not approve. If the model
+executes a server answer the schema validator did not approve. (The phone's
+own rules don't go through that validator: they are fixed code that builds
+the same sealed ActionIntent directly.) If the model
 hallucinates or outputs something outside the schema, the server coerces
 it to "Unknown" before it ever reaches the phone, and the phone independently
 double-checks the shape before dispatch.
