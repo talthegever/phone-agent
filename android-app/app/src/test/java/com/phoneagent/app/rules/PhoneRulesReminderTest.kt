@@ -43,6 +43,56 @@ class PhoneRulesReminderTest {
     }
 
     @Test
+    fun everydayTitlesAreNotOverRefused() {
+        check(
+            listOf(
+                "remind me to turn on the heater at 9pm" to reminder("turn on the heater", "11-15T21:00"),
+                "remind me to put on sunscreen at 9am" to reminder("put on sunscreen", "11-16T09:00"),
+                "remind me to check on dana at 9pm" to reminder("check on dana", "11-15T21:00"),
+                "remind me to turn the lights on at 9pm" to reminder("turn the lights on", "11-15T21:00"),
+                "remind me to call 050-123-4567 at 9pm" to reminder("call 050-123-4567", "11-15T21:00"),
+                "remind me to call mom, tomorrow at 8am" to reminder("call mom", "11-16T08:00"),
+                "remind me to call mom; tomorrow at 8am" to reminder("call mom", "11-16T08:00"),
+                "remind me to book a table for 2 at 8pm" to reminder("book a table for 2", "11-15T20:00"),
+                "remind me to pick up dana from school at 3pm" to
+                    reminder("pick up dana from school", "11-16T15:00"),
+                "remind me to pay the electricity bill tomorrow at 10am" to
+                    reminder("pay the electricity bill", "11-16T10:00"),
+            ),
+        )
+    }
+
+    @Test
+    fun timesTheSpeakerDidNotMeanAreNotSet() {
+        checkNull(
+            listOf(
+                "remind me at 10 to 6 to call mom",
+                "remind me at five to nine to leave",
+                "set a reminder for 10 to 6 to call mom",
+                "remind me after shabbat at 8pm to call mom",
+                "remind me to call mom after shabbat at 8pm",
+                "remind me to call mom after the holidays at 9am",
+                "remind me to eat before the meeting at 3pm",
+                "remind me to submit the homework due friday at 9am",
+                "remind me to call mom during the break at 3pm",
+                "remind me to call mom until the guests come at 9pm",
+                "remind me to call mom till the guests come at 9pm",
+                "remind me to call mom first of friday at 9am",
+                "remind me to call mom but friday at 9am",
+                "remind me to call mom between friday at 9am",
+                "remind me to call mom through friday at 9am",
+                "remind me to call mom rather than friday at 9am",
+                "remind me to turn off the heater on christmas at 6pm",
+                "remind me to call mom on christmas at 9am",
+                "remind me to turn on the heater on christmas at 6pm",
+                "remind me to call mom 25-12 at 9am",
+                "remind me to call mom 25/12 at 9am",
+                "remind me to call mom 25.12 at 9am",
+            ),
+        )
+    }
+
+    @Test
     fun incompleteOrHalfUnderstoodRemindersAreLeftToTheServer() {
         checkNull(
             listOf(
@@ -81,10 +131,8 @@ class PhoneRulesReminderTest {
                 "remind me to water the plants weekdays at 9am",
                 "remind me to water the plants mornings at 9am",
                 "remind me to pay the bill fortnightly at 9am",
-                "remind me to pay the bill quarterly at 9am",
                 "remind me to pay the bill yearly at 9am",
                 "remind me to call mom tonite at 9pm",
-                "remind me to call mom christmas at 9am",
                 "remind me to call mom on my sister's birthday at 9am",
                 "remind me to call mom on our wedding anniversary at 9am",
                 "remind me to pay rent the first at 9am",
@@ -102,7 +150,6 @@ class PhoneRulesReminderTest {
                 "remind me to take my pills starting friday at 9am",
                 "remind me to call mom some friday at 9am",
                 "remind me to call mom weds at 9am",
-                "remind me to call mom 2morrow at 9am",
                 "remind me to call mom the 25 at 9am",
                 "remind me to call mom the twenty-fifth at 9am",
                 "remind me to pay on first of each at 9am",

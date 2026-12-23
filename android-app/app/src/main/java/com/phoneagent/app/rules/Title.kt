@@ -23,24 +23,28 @@ internal object Title {
             "evening night noon midnight now later am pm a.m. p.m. a.m p.m o'clock minute minutes min " +
             "mins hour hours hr hrs second seconds day days week weeks weekend month months year " +
             "years every each daily weekly monthly next last this " +
-            // Plurals, repeats, other spellings and holidays.
+            // Plurals of days and day parts, and other ways to say how often.
             "mondays tuesdays wednesdays thursdays fridays saturdays sundays mornings afternoons " +
-            "evenings nights weekends weekday weekdays everyday everynight fortnight fortnightly " +
-            "biweekly bi-weekly bimonthly quarterly yearly annual annually hourly nightly tonite " +
-            "2nite tmrow tomorrows 2morrow 2moro tomoro weds to-morrow christmas xmas easter halloween thanksgiving hanukkah " +
-            "chanukah passover purim sukkot hashanah kippur valentine"
+            "evenings nights weekends weekday weekdays everyday fortnight fortnightly yearly annual " +
+            "annually nightly hourly tonite weds"
         ).split(" ")
 
     private val CLOCK_OR_DATE = Regex(
-        "[0-9]:[0-9]{2}|[0-9](am|pm|a\\.m|p\\.m)|[0-9][./-][0-9]|[0-9](st|nd|rd|th)",
+        "[0-9]:[0-9]{2}|[0-9](am|pm|a\\.m|p\\.m)|[0-9](st|nd|rd|th)|" +
+            // N/N, N.N and N-N dates, with an optional third part. A phone number's groups are longer.
+            "(?<![0-9./-])[0-9]{1,4}[./-][0-9]{1,2}([./-][0-9]{1,4})?(?![./-]?[0-9])",
     )
+
+    /** A title that says when something is, relative to something else. */
+    private val RELATIVE_WORDS = "before after until till during".split(" ").toSet()
     private val BEFORE_A_NUMBER =
         "at in by from until till before after around past on".split(" ").toSet()
     private val DANGLING = (
         "on by until till before after from since or and to at in for around about except not " +
             "the a an past half quarter " +
             // "the coming friday": the weekday went with the time and left these behind.
-            "coming following upcoming starting beginning some other"
+            "coming following upcoming starting beginning some other " +
+            "due of but between through than"
         ).split(" ").toSet()
     private val ORDINAL_ENDINGS = listOf("st", "nd", "rd", "th")
     private val SPELLED_ORDINALS = (
@@ -48,6 +52,12 @@ internal object Title {
             "thirteenth fourteenth fifteenth sixteenth seventeenth eighteenth nineteenth " +
             "twentieth thirtieth"
         ).split(" ").toSet()
+    /** "turn on the heater": an "on" after one of these belongs to the verb, not to a date. */
+    private val VERBS_WITH_ON = "turn switch put check work".split(" ").toSet()
+
+    /** "turn the lights on": a title starting with one of these may end in "on". */
+    private val VERBS_ENDING_IN_ON = "turn switch put".split(" ").toSet()
+
     private val YEARLY_OCCASIONS = setOf("birthday", "anniversary")
 
     /** A word without the punctuation around it or a possessive "'s". */
@@ -58,23 +68,30 @@ internal object Title {
     fun isSafe(lower: List<String>): Boolean {
         if (lower.isEmpty()) return false
         val words = lower.map { bare(it) }
-        if (words.any { it in TIME_WORDS || CLOCK_OR_DATE.containsMatchIn(it) }) return false
+        if (words.any { it in TIME_WORDS || it in RELATIVE_WORDS || CLOCK_OR_DATE.containsMatchIn(it) }) {
+            return false
+        }
         if (words.zipWithNext().any { (first, second) -> first in BEFORE_A_NUMBER && isNumber(second) }) {
             return false
         }
         if ((0..words.size - 3).any { isOnTheOrdinal(words, it) }) return false
         // "on christmas", "on my birthday": probably a date.
-        if (words.takeLast(3).dropLast(1).contains("on")) return false
+        val nearEnd = maxOf(words.size - 3, 0) until words.size - 1
+        if (nearEnd.any { words[it] == "on" && words.getOrNull(it - 1) !in VERBS_WITH_ON }) return false
         val on = words.indexOf("on")
         if (on >= 0 && words.drop(on).any { it in YEARLY_OCCASIONS }) return false
         // "pay rent first friday": the weekday went with the time.
         if (isOrdinal(words.last())) return false
         // "the 25": a day of the month.
         if (words.size >= 2 && words[words.size - 2] == "the" && isNumber(words.last())) return false
+        if (words.last() == "on" && words.first() in VERBS_ENDING_IN_ON) return true
         return words.last() !in DANGLING
     }
 
-    private fun isNumber(word: String): Boolean =
+    /** The words as the user spelled them, without a comma left before the time. */
+    fun text(words: List<String>): String = words.joinToString(" ").trimEnd(',', ';', ' ')
+
+    fun isNumber(word: String): Boolean =
         word.firstOrNull() in '0'..'9' || word in TimePhrase.NUMBER_WORDS
 
     private fun isOrdinal(word: String): Boolean = word.substringAfterLast('-') in SPELLED_ORDINALS

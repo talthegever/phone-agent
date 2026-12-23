@@ -45,11 +45,14 @@ internal object ReminderRule {
         } else {
             TimePhrase.moment(words, now)
         } ?: return null
+        // "at ten to six": the first "to" was part of the clock.
+        val first = s.lower.getOrNull(to + 1) ?: return null
+        if (Title.isNumber(Title.bare(first))) return null
         return reminder(s, to + 1, s.lower.size, time)
     }
 
     private fun reminder(s: Sentence, from: Int, to: Int, time: OffsetDateTime): ActionIntent.CreateReminder? {
         if (!Title.isSafe(s.lower.subList(from, to))) return null
-        return ActionIntent.CreateReminder(s.words.subList(from, to).joinToString(" "), time)
+        return ActionIntent.CreateReminder(Title.text(s.words.subList(from, to)), time)
     }
 }

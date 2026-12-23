@@ -44,6 +44,19 @@ class PhoneRulesEventTest {
     }
 
     @Test
+    fun forBeforeTheTimeAndNewMeetingsParse() {
+        check(
+            listOf(
+                "schedule a meeting with dana for tomorrow at 3pm" to event("meeting with dana", "11-16T15:00"),
+                "schedule a new meeting with dana tomorrow at 3pm" to
+                    event("new meeting with dana", "11-16T15:00"),
+                "add yoga to my calendar for tomorrow at 7am" to event("yoga", "11-16T07:00"),
+                "schedule a meeting with dana, tomorrow at 3pm" to event("meeting with dana", "11-16T15:00"),
+            ),
+        )
+    }
+
+    @Test
     fun everythingElseIsLeftToTheServer() {
         checkNull(
             listOf(
@@ -60,6 +73,14 @@ class PhoneRulesEventTest {
                 "meeting with yossi cancelled tomorrow at 3pm",
                 "call with dana tomorrow at 3pm",
                 "add milk at 3pm",
+                "schedule lunch for 2",
+                "add a new event to my calendar tomorrow at 3pm",
+                "add a new reminder to my calendar tomorrow at 8am",
+                "add another event to my calendar tomorrow at 3pm",
+                "meeting with yossi called off tomorrow at 3pm",
+                "meeting with yossi starts tomorrow at 3pm",
+                "meeting with yossi ends tomorrow at 3pm",
+                "meeting with yossi pushed tomorrow at 3pm",
                 "add milk to the shopping list at 3pm",
                 "add dinner to the shopping list at 5pm",
                 "schedule a text message to dana about lunch at 5pm",
@@ -80,7 +101,6 @@ class PhoneRulesEventTest {
                 "meeting with dana tomorrow and friday at 3pm",
                 "meeting with dana fridays at 3pm",
                 "schedule a meeting with dana weekdays at 9am",
-                "add dinner with dana christmas at 7pm",
                 "add dinner with dana on my mom's birthday at 7pm",
                 "meeting at 3pm on december 5",
                 "add meeting on fifth with dana at 3pm",

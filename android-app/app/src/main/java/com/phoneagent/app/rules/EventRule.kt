@@ -20,6 +20,11 @@ internal object EventRule {
             "delete remove change changed is isn't was wasn't"
         ).split(" ").toSet()
 
+    /** Without a verb, these make the sentence a report about an event. */
+    private val NEWS_ABOUT_AN_EVENT = "called off start starts started end ends ended pushed".split(" ").toSet()
+
+    private val FILLERS = setOf("new", "another")
+
     private val HEAD_ENDS = setOf("with", "at", "for", "about")
     private const val MAX_HEAD_WORDS = 4
 
@@ -45,6 +50,8 @@ internal object EventRule {
 
         val split = Title.split(s.lower, from, to) { TimePhrase.span(it, now) } ?: return null
         var end = split.end
+        // "for tomorrow at 3pm": the time parses without the "for", so it is not part of the title.
+        if (end > from && s.lower[end - 1] == "for") end--
         // The calendar can also be named between the title and the time.
         val before = end - CalendarPhrase.LENGTH
         if (verbLength > 0 && !inCalendar && before >= from && CalendarPhrase.startsAt(s.lower, before)) {
@@ -55,7 +62,10 @@ internal object EventRule {
         val title = s.lower.subList(from, end)
         if (!Title.isSafe(title)) return null
         val bare = title.map { Title.bare(it) }
-        if (bare.first() in NOT_FIRST || bare.any { it in ABOUT_AN_EVENT }) return null
+        // "a new event" names no event any more than "an event" does.
+        val named = bare.dropWhile { it in FILLERS }.firstOrNull() ?: return null
+        if (named in NOT_FIRST || bare.any { it in ABOUT_AN_EVENT }) return null
+        if (verbLength == 0 && bare.any { it in NEWS_ABOUT_AN_EVENT }) return null
         val isEvent = when {
             verbLength == 0 -> isNounPhrase(title)
             inCalendar -> true
@@ -63,7 +73,7 @@ internal object EventRule {
         }
         if (!isEvent) return null
         return ActionIntent.CreateCalendarEvent(
-            s.words.subList(from, end).joinToString(" "),
+            Title.text(s.words.subList(from, end)),
             split.time.start,
             split.time.end,
         )
