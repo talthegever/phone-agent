@@ -34,6 +34,8 @@ class PhoneRulesAppAndCallTest {
                 "open 9gag" to OpenApp("9gag"),
                 "close chrome" to CloseApp("chrome"),
                 "open call recorder" to OpenApp("call recorder"),
+                "open play store" to OpenApp("play store"),
+                "open google play" to OpenApp("google play"),
             ),
         )
     }
@@ -84,6 +86,11 @@ class PhoneRulesAppAndCallTest {
             // A word with no letter or digit.
             "call -", "call '", "open +", "open &", "open AT & T",
             "call his mom", "call mom via whatsapp",
+            // A verb for something to do inside the app, or after the call.
+            "open youtube play despacito", "open whatsapp message dana", "open whatsapp search dana",
+            "open whatsapp text dana", "open whatsapp send hi", "open spotify cancel", "open spotify stop",
+            // A full stop that ends a sentence, not an abbreviation.
+            "call mom. play music", "call dan. thanks",
         ) + "his your our their via using thanks urgently asap tmrw weekend daily weekly"
             .split(" ")
             .flatMap { listOf("call mom $it", "open spotify $it") }

@@ -15,9 +15,9 @@ import java.util.TimeZone
 /**
  * The deterministic dispatcher described in design.txt section 3/4: exactly
  * one function per ActionIntent case, each calling a fixed Android API.
- * Nothing here is built dynamically from model output - by the time an
- * ActionIntent reaches this class it has already passed IntentMapper's
- * schema check.
+ * Nothing here is built dynamically from model output: a server answer has
+ * passed IntentMapper's schema check by the time it reaches this class, and the
+ * phone's own rules build the sealed type directly.
  *
  * Call execute() from a background thread; several branches query content
  * providers (contacts, calendar) and none of them should run on the UI thread.

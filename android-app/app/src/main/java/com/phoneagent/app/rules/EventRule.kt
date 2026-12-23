@@ -21,7 +21,7 @@ internal object EventRule {
         ).split(" ").toSet()
 
     /** Without a verb, these make the sentence a report about an event. */
-    private val NEWS_ABOUT_AN_EVENT = "called off start starts started end ends ended pushed".split(" ").toSet()
+    private val NEWS_ABOUT_AN_EVENT = "called off start starts started end ends ended pushed delayed finished confirmed ran went".split(" ").toSet()
 
     private val FILLERS = setOf("new", "another")
 

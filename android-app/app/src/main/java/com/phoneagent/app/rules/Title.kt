@@ -26,7 +26,8 @@ internal object Title {
             // Plurals of days and day parts, and other ways to say how often.
             "mondays tuesdays wednesdays thursdays fridays saturdays sundays mornings afternoons " +
             "evenings nights weekends weekday weekdays everyday fortnight fortnightly yearly annual " +
-            "annually nightly hourly tonite weds quarterly biweekly bi-weekly bimonthly"
+            "annually nightly hourly tonite weds quarterly biweekly bi-weekly bimonthly " +
+            "everynight recurring repeating repeat repeatedly regularly always"
         ).split(" ")
 
     private val CLOCK_OR_DATE = Regex("[0-9]:[0-9]{2}|[0-9](am|pm|a\\.m|p\\.m)|[0-9](st|nd|rd|th)|[0-9][./][0-9]")
@@ -45,7 +46,6 @@ internal object Title {
             "coming following upcoming starting beginning some other " +
             "due of but between through than"
         ).split(" ").toSet()
-    private val ORDINAL_ENDINGS = listOf("st", "nd", "rd", "th")
     private val SPELLED_ORDINALS = (
         "first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth " +
             "thirteenth fourteenth fifteenth sixteenth seventeenth eighteenth nineteenth " +
@@ -58,6 +58,12 @@ internal object Title {
     private val VERBS_ENDING_IN_ON = "turn switch put".split(" ").toSet()
 
     private val YEARLY_OCCASIONS = setOf("birthday", "anniversary")
+
+    /** "the meeting is at 3pm": a title ending in one of these leaves the time to its own clause. */
+    private val CLAUSE_VERBS = (
+        "is are was were be been isn't aren't start starts begin begins open opens close closes end ends " +
+            "land lands leave leaves arrive arrives depart departs"
+        ).split(" ").toSet()
 
     /** A word without the punctuation around it or a possessive "'s". */
     fun bare(word: String): String =
@@ -74,10 +80,9 @@ internal object Title {
         if (words.zipWithNext().any { (first, second) -> first in BEFORE_A_NUMBER && isNumber(second) }) {
             return false
         }
-        if ((0..words.size - 3).any { isOnTheOrdinal(words, it) }) return false
-        // "on christmas", "on my birthday": probably a date.
-        val nearEnd = maxOf(words.size - 3, 0) until words.size - 1
-        if (nearEnd.any { words[it] == "on" && words.getOrNull(it - 1) !in VERBS_WITH_ON }) return false
+        // "on christmas", "on rosh hashanah eve": probably a date.
+        if (words.indices.any { isDateLikeOn(words, it) }) return false
+        // "check on my birthday".
         val on = words.indexOf("on")
         if (on >= 0 && words.drop(on).any { it in YEARLY_OCCASIONS }) return false
         // "pay rent first friday": the weekday went with the time.
@@ -85,6 +90,8 @@ internal object Title {
         // "the 25": a day of the month.
         if (words.size >= 2 && words[words.size - 2] == "the" && isNumber(words.last())) return false
         if (words.last() == "on" && words.first() in VERBS_ENDING_IN_ON) return true
+        // Alone it is the thing to do: "remind me to leave".
+        if (words.size > 1 && words.last() in CLAUSE_VERBS) return false
         return words.last() !in DANGLING
     }
 
@@ -106,6 +113,9 @@ internal object Title {
 
     private fun isOrdinal(word: String): Boolean = word.substringAfterLast('-') in SPELLED_ORDINALS
 
-    private fun isOnTheOrdinal(words: List<String>, at: Int): Boolean =
-        words[at] == "on" && words[at + 1] == "the" && ORDINAL_ENDINGS.any { words[at + 2].endsWith(it) }
+    /** An "on" that belongs to no verb around it. */
+    private fun isDateLikeOn(words: List<String>, at: Int): Boolean =
+        words[at] == "on" &&
+            words.getOrNull(at - 1) !in VERBS_WITH_ON &&
+            !(at == words.lastIndex && words.first() in VERBS_ENDING_IN_ON)
 }

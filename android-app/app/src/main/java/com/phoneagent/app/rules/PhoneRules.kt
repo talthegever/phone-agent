@@ -15,8 +15,11 @@ object PhoneRules {
     private val APP_WORD = Regex("[\\p{L}\\p{M}0-9'.+&-]+")
     private const val MAX_NAME_WORDS = 4
 
-    /** The longest word ending in "." that can be part of a name: "Dr.", "Mrs.", "J.". */
-    private const val MAX_ABBREVIATION = 4
+    /** Words that may end in "." inside a name, besides an initial. */
+    private val ABBREVIATIONS = "dr mr mrs ms st jr sr".split(" ").toSet()
+
+    /** After the first word of a name these ask for something more: "open youtube play ...". */
+    private val REQUEST_VERBS = "play message search text send cancel stop".split(" ").toSet()
 
     /** Words that make what follows a longer request rather than a name. */
     private val NOT_IN_A_NAME = (
@@ -70,7 +73,10 @@ object PhoneRules {
         val lower = sentence.lower.subList(from, to)
         if (lower.any { it in blocked }) return null
         // As the first word these can be a name ("April", "call recorder"); later they are not part of one.
-        if (lower.drop(1).any { isDayMonthOrVerb(it.trimEnd('.')) }) return null
+        val later = lower.drop(1).map { it.trimEnd('.') }
+        // "google play" is an app, so "play" may end a name.
+        val checked = if (later.lastOrNull() == "play") later.dropLast(1) else later
+        if (checked.any { isDayMonthOrVerb(it) }) return null
         return words.joinToString(" ")
     }
 
@@ -78,8 +84,11 @@ object PhoneRules {
     private fun isNameWord(word: String, allowed: Regex): Boolean =
         allowed.matches(word) &&
             word.any { it.isLetterOrDigit() } &&
-            (!word.endsWith(".") || word.length <= MAX_ABBREVIATION)
+            (!word.endsWith(".") || isAbbreviation(word.dropLast(1)))
+
+    private fun isAbbreviation(word: String): Boolean =
+        word.lowercase() in ABBREVIATIONS || (word.length == 1 && word[0].isLetter())
 
     private fun isDayMonthOrVerb(word: String): Boolean =
-        word in CalendarWords.ALL || word in Sentence.VERBS
+        word in CalendarWords.ALL || word in Sentence.VERBS || word in REQUEST_VERBS
 }
