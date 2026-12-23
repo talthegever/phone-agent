@@ -1,0 +1,66 @@
+package com.phoneagent.app.rules
+
+import com.phoneagent.app.intent.ActionIntent
+import java.time.ZonedDateTime
+
+/**
+ * Commands understood on the phone, with no server. A rule matches the whole
+ * sentence or not at all; null means "ask the server".
+ */
+object PhoneRules {
+    private val PHONE_NUMBER = Regex("\\+?[0-9 ()-]+")
+    private val PHONE_DIGITS = 3..15
+
+    private val CONTACT_WORD = Regex("[\\p{L}\\p{M}'.-]+")
+    private val APP_WORD = Regex("[\\p{L}\\p{M}0-9'.+&-]+")
+    private const val MAX_NAME_WORDS = 4
+
+    /** Words that make what follows a longer request rather than a name. */
+    private val NOT_IN_A_NAME = (
+        "a an and or but then to for from in on at with by if when while after before until till " +
+            "unless instead not no don't never wait it this that these those me my him her them us " +
+            "up off out back again now later soon please today tomorrow tonight yesterday morning " +
+            "afternoon evening noon midnight every next"
+        ).split(" ").toSet()
+    private val NOT_IN_A_CONTACT = NOT_IN_A_NAME + TimePhrase.NUMBER_WORDS.keys + setOf("the", "of", "zero")
+
+    fun parse(text: String, now: ZonedDateTime): ActionIntent? {
+        val sentence = Sentence.of(text) ?: return null
+        return openOrClose(sentence) ?: call(sentence)
+    }
+
+    private fun openOrClose(sentence: Sentence): ActionIntent? {
+        val verb = sentence.lower.first()
+        if (verb != "open" && verb != "launch" && verb != "close") return null
+        var from = 1
+        var to = sentence.words.size
+        if (sentence.lower.getOrNull(from) == "the") from++
+        if (to > from && sentence.lower[to - 1].let { it == "app" || it == "application" }) to--
+        val name = name(sentence, from, to, APP_WORD, NOT_IN_A_NAME) ?: return null
+        return if (verb == "close") ActionIntent.CloseApp(name) else ActionIntent.OpenApp(name)
+    }
+
+    private fun call(sentence: Sentence): ActionIntent? {
+        val verb = sentence.lower.first()
+        if (verb != "call" && verb != "dial") return null
+        val rest = sentence.words.drop(1).joinToString(" ")
+        if (PHONE_NUMBER.matches(rest)) {
+            val digits = rest.filter { it in '0'..'9' }
+            if (digits.length in PHONE_DIGITS) {
+                val plus = if (rest.startsWith("+")) "+" else ""
+                return ActionIntent.Call(null, plus + digits)
+            }
+        }
+        val name = name(sentence, 1, sentence.words.size, CONTACT_WORD, NOT_IN_A_CONTACT) ?: return null
+        return ActionIntent.Call(name, null)
+    }
+
+    /** The words from [from] until [to] as a name in the user's spelling, or null if they are not one. */
+    private fun name(sentence: Sentence, from: Int, to: Int, word: Regex, blocked: Set<String>): String? {
+        if (to - from !in 1..MAX_NAME_WORDS) return null
+        val words = sentence.words.subList(from, to)
+        if (!words.all { word.matches(it) }) return null
+        if (sentence.lower.subList(from, to).any { it in blocked }) return null
+        return words.joinToString(" ")
+    }
+}
