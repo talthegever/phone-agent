@@ -63,6 +63,11 @@ before it starts, CloseApp), the app shows the reason and stops. Repeating the
 same sentence wouldn't change the outcome, so it doesn't re-open the mic. Both rules are fixed and deterministic;
 neither is the model guessing. Nothing is ever silently dropped.
 
+One case sits between them: an event that is clear except for am or pm. The
+phone asks "1 AM or 1 PM?" (decision 8) and re-opens the mic for a spoken
+command. An unclear reply or silence repeats the question, at most twice, and
+then the app says nothing was added.
+
 ### 3. Android's `SpeechRecognizer`, not Whisper — speed over multilingual
 **A full server-side faster-whisper pipeline was built, verified working, and
 then reverted on 2026-09-11.** Don't rebuild it without new information.
@@ -202,6 +207,11 @@ Code: `rules/PhoneRules.parse(text, now) -> ActionIntent?`, called by
   server. Likewise "at 9pm" once 9pm has passed is tomorrow; a weekday that is
   today's, and a clock time that a summer-time change skips or repeats, go to
   the server.
+- **Events at night are asked about, not guessed** (user's decision,
+  2026-12-25): an event with no am/pm whose next clock time falls between
+  midnight and 6 AM gets the question "1 AM or 1 PM?" (`rules/AmOrPm`). The
+  phone asks because the server can't: its reply is one of 6 fixed intents.
+  Reminders keep the "next 6 o'clock" default and are never asked about.
 - In `rules/`, write regex classes out (`[0-9]`, `[a-z]`, `\p{L}`). Android's
   engine reads `\b`, `\w` and `\d` as Unicode and the desktop JVM doesn't, so
   a passing JVM test wouldn't prove anything about the phone.

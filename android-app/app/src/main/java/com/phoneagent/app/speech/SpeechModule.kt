@@ -31,13 +31,14 @@ class SpeechModule(private val context: Context) {
                 override fun onResults(results: Bundle) {
                     val matches = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     val text = matches?.firstOrNull()
-                    if (text != null) onResult(text) else onError("Didn't catch that.")
+                    // Before the callback, which may start listening again.
                     stop()
+                    if (text != null) onResult(text) else onError("Didn't catch that.")
                 }
 
                 override fun onError(error: Int) {
-                    onError("Speech recognition error ($error).")
                     stop()
+                    onError("Speech recognition error ($error).")
                 }
 
                 override fun onReadyForSpeech(params: Bundle?) = Unit

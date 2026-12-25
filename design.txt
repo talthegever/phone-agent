@@ -120,11 +120,16 @@ rules/
       - Title: refuses a reminder/event title that still holds part of a
         time or date the rules did not understand.
       - ReminderRule, EventRule, and open/close/call in PhoneRules.
+      - AmOrPm: the one question the app can ask. PhoneRules.question returns
+        it for an event with no am/pm whose next clock time falls between
+        midnight and 6 AM ("add lunch with dana at 1" in the evening), and it
+        turns the reply into one of the two events by fixed rules.
 
 intent/CommandInterpreter.kt
     Tries PhoneRules, then the server if one is configured. Returns either
-    an understood ActionIntent and who understood it, or the reason nothing
-    did.
+    an understood ActionIntent and who understood it, an open AmOrPm
+    question, or the reason nothing did. A reply to the question never goes
+    to the server.
 
 network/BrainClient.kt
     OkHttp client. POSTs the transcript to the PC Brain Server's
@@ -194,7 +199,10 @@ Unknown                 —                     Show "didn't understand" in the 
 
 An unreachable server, and a sentence no rule matches when no server is
 configured, are treated the same way as Unknown (ask again, re-open the mic
-for a spoken command, at most 2 retries). A command that WAS
+for a spoken command, at most 2 retries). An event that is clear
+except for am or pm is asked about ("1 AM or 1 PM?") and the mic re-opens; an
+unclear or missing reply repeats the question at most twice, then the app
+says nothing was added. A command that WAS
 understood but failed to execute (e.g. "no installed app matches that name",
 a time already in the past, an event that ends before it starts, CloseApp)
 shows its reason and stops - repeating

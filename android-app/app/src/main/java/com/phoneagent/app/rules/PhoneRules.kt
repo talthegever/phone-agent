@@ -39,6 +39,10 @@ object PhoneRules {
             ?: EventRule.match(sentence, now)
     }
 
+    /** The question to ask first, for a sentence that is clear except for am or pm. [parse] is null for it. */
+    fun question(text: String, now: ZonedDateTime): AmOrPm? =
+        Sentence.of(text)?.let { EventRule.question(it, now) }
+
     private fun openOrClose(sentence: Sentence): ActionIntent? {
         val verb = sentence.lower.first()
         if (verb != "open" && verb != "launch" && verb != "close") return null

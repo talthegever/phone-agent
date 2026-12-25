@@ -34,6 +34,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var speech: SpeechModule
     private lateinit var executor: ActionExecutor
 
+    /** The am-or-pm question waiting for a reply, if any. */
+    private var openQuestion: Interpretation.Asks? = null
+
     private val permissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
             promptForMissingSpecialPermissions()
@@ -131,34 +134,57 @@ class MainActivity : AppCompatActivity() {
         appendLog("listening...")
         speech.startListening(
             onResult = { text -> runOnUiThread { handleCommand(text, isVoiceInput = true, retryCount = retryCount) } },
-            onError = { message -> runOnUiThread { appendLog("error: $message") } },
+            onError = { message ->
+                runOnUiThread {
+                    appendLog("error: $message")
+                    // Silence is no answer: ask again, or give up and say so.
+                    openQuestion?.let { respond(it.unanswered(), isVoiceInput = true, retryCount = 0) }
+                }
+            },
         )
     }
 
     private fun handleCommand(text: String, isVoiceInput: Boolean = false, retryCount: Int = 0) {
         appendLog("heard: $text")
         val interpreter = CommandInterpreter(serverCall())
+        val open = openQuestion
 
         lifecycleScope.launch {
-            // Decision 2, two cases. NotUnderstood: ask again, since a
-            // misheard command is worth repeating. Understood but the
-            // execution failed (no such app, missing permission, a past
-            // time, ...): show why and stop, as repeating changes nothing.
-            when (val result = withContext(Dispatchers.IO) { interpreter.interpret(text) }) {
-                is Interpretation.Understood -> {
-                    appendLog("understood (${result.source.name.lowercase(Locale.ROOT)}): ${result.action}")
+            val result = withContext(Dispatchers.IO) { interpreter.interpret(text, open = open) }
+            respond(result, isVoiceInput, retryCount)
+        }
+    }
+
+    /**
+     * Decision 2. NotUnderstood: ask again, since a misheard command is worth
+     * repeating. Asks: only am or pm is missing, so ask for just that.
+     * Understood but the execution failed (no such app, missing permission, a
+     * past time, ...): show why and stop, as repeating changes nothing.
+     */
+    private fun respond(result: Interpretation, isVoiceInput: Boolean, retryCount: Int) {
+        openQuestion = result as? Interpretation.Asks
+        when (result) {
+            is Interpretation.Understood -> {
+                appendLog("understood (${result.source.name.lowercase(Locale.ROOT)}): ${result.action}")
+                lifecycleScope.launch {
                     val outcome = withContext(Dispatchers.IO) { executor.execute(result.action) }
                     appendLog("did: ${outcome.message}")
                 }
-                is Interpretation.NotUnderstood -> {
-                    appendLog("did: ${result.reason}")
-                    result.cause?.let { Log.e(TAG, "server request failed", it) }
-                    appendLog("PhoneAgent: sorry, could you say that again?")
-                    // Bounded: an unreachable server or a persistently
-                    // unrecognized command must not re-trigger the mic forever.
-                    if (isVoiceInput && retryCount < MAX_VOICE_RETRIES) {
-                        startVoiceInput(retryCount + 1)
-                    }
+            }
+            is Interpretation.Asks -> {
+                appendLog("PhoneAgent: ${result.question.text}")
+                // Bounded by retriesLeft.
+                if (isVoiceInput) startVoiceInput()
+            }
+            is Interpretation.Dropped -> appendLog("did: ${result.reason}")
+            is Interpretation.NotUnderstood -> {
+                appendLog("did: ${result.reason}")
+                result.cause?.let { Log.e(TAG, "server request failed", it) }
+                appendLog("PhoneAgent: sorry, could you say that again?")
+                // Bounded: an unreachable server or a persistently
+                // unrecognized command must not re-trigger the mic forever.
+                if (isVoiceInput && retryCount < MAX_VOICE_RETRIES) {
+                    startVoiceInput(retryCount + 1)
                 }
             }
         }

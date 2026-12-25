@@ -1,7 +1,9 @@
 package com.phoneagent.app.rules
 
 import com.phoneagent.app.intent.ActionIntent
+import java.time.OffsetDateTime
 import java.time.ZonedDateTime
+import java.util.Locale
 
 /** Calendar events: "add/create/schedule/set up TITLE WHEN", or "meeting with ... WHEN". */
 internal object EventRule {
@@ -28,7 +30,28 @@ internal object EventRule {
     private val HEAD_ENDS = setOf("with", "at", "for", "about")
     private const val MAX_HEAD_WORDS = 4
 
-    fun match(s: Sentence, now: ZonedDateTime): ActionIntent.CreateCalendarEvent? {
+    /** Before this hour an event is asked about, unless its am or pm was said. */
+    private const val NIGHT_ENDS = 6
+
+    /** [night] is set when the time is a guess worth checking: at night, and nobody said am. */
+    private class Found(val title: String, val time: TimeSpan, val night: Halves?)
+
+    fun match(s: Sentence, now: ZonedDateTime): ActionIntent.CreateCalendarEvent? =
+        find(s, now)?.takeIf { it.night == null }?.let { event(it.title, it.time.start, it.time.end) }
+
+    /** "add lunch with dana at 1", said in the evening: 1 at night is next, but probably not meant. */
+    fun question(s: Sentence, now: ZonedDateTime): AmOrPm? {
+        val found = find(s, now) ?: return null
+        val halves = found.night ?: return null
+        val hour = halves.am.hour.let { if (it == 0) 12 else it }
+        val clock = if (halves.am.minute == 0) "$hour" else "$hour:%02d".format(Locale.ROOT, halves.am.minute)
+        return AmOrPm("$clock AM or $clock PM?", event(found.title, halves.am), event(found.title, halves.pm))
+    }
+
+    private fun event(title: String, start: OffsetDateTime, end: OffsetDateTime? = null) =
+        ActionIntent.CreateCalendarEvent(title, start, end)
+
+    private fun find(s: Sentence, now: ZonedDateTime): Found? {
         val verbLength = when {
             s.lower.first() in VERBS -> 1
             s.lower.first() == "set" && s.lower.getOrNull(1) == "up" -> 2
@@ -72,11 +95,12 @@ internal object EventRule {
             else -> isHeadedByNoun(title)
         }
         if (!isEvent) return null
-        return ActionIntent.CreateCalendarEvent(
-            Title.text(s.words.subList(from, end)),
-            split.time.start,
-            split.time.end,
-        )
+        val night = if (split.time.start.hour < NIGHT_ENDS) {
+            TimePhrase.halves(s.lower.subList(split.end, to), now)
+        } else {
+            null
+        }
+        return Found(Title.text(s.words.subList(from, end)), split.time, night)
     }
 
     /** NOUN or "NOUN with ...". Without a verb "call ..." is a request to call someone. */

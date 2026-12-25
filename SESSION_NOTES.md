@@ -11,8 +11,8 @@ This section is the handoff. Everything below it is the older log.
 ### Where things stand
 - **Stage 1 is built, on branch `feature/phone-rules`** (local: not merged, not
   pushed). `main` is still the state before it.
-- Run 2026-12-23 at the end of stage 1: server `pytest` 59 passed (1 live
-  test deselected), Android 85 JVM tests passed, `assembleDebug` OK.
+- Run 2026-12-25, with the am/pm question added: server `pytest` 59 passed
+  (1 live test deselected), Android 99 JVM tests passed, `assembleDebug` OK.
 - **Nothing since 2026-11-15 has been installed on the phone**, stage 1
   included. No real speech, phone or model is in those numbers.
 - Common commands need no server now. Anything the rules don't match still
@@ -55,8 +55,10 @@ Known limits, on purpose (all of these go to the server):
   after dinner at 8pm"), and most titles that mention another time.
 - "call the bank", "call my mom", and names with words such as "at" or "on".
 
-Worth asking the user: "add lunch with dana at 1", said in the evening, is 1 at
-night, because "at 1" is the next 1 o'clock to come. The result shows 01:00.
+Added 2026-12-25: "add lunch with dana at 1", said in the evening, asks "1 AM or
+1 PM?" instead of taking 1 at night (`CLAUDE.md` decision 8). The question is
+text in the log, not spoken: the app has no TTS. "tomorrow at 8" could use the
+same question later; today it still goes to the server.
 
 **Stage 2: phone check-through and reminders after reboot. NEXT.** Install and
 run the on-phone list under "NOT verified yet", step 3, starting with stage 1:
@@ -67,6 +69,11 @@ run the on-phone list under "NOT verified yet", step 3, starting with stage 1:
 - Two reminders with the same title a minute apart: both must fire, as two
   notifications.
 - Gibberish by voice with no server: re-listens, stops after 2.
+- After 1 PM, "add lunch at 1" by voice: asks "1 AM or 1 PM?" and re-listens.
+  Try "PM", "1 PM", silence, and an unclear reply (repeats twice, then "nothing
+  was added"). Watch what recognition writes for a lone "AM" or "PM".
+  `SpeechModule` now closes the recognizer before its callback, because
+  the question re-listens straight away; check that it really does.
 - Watch what speech recognition really writes for times ("6 p.m.", "6:00 PM",
   "ten to six"). Sentences the rules should have caught go into the tests.
 
@@ -192,6 +199,7 @@ decision 4. To run today: `BRAIN_PROVIDER=ollama` in `brain-server/.env`.
 ### Known gaps, deliberately not addressed
 - Rotating the phone or leaving the screen for good while a command is waiting
   for the server drops that command silently (it runs in the Activity's scope).
+  An open am/pm question is lost the same way.
 - Reminders don't survive a reboot (`RECEIVE_BOOT_COMPLETED` is declared but
   nothing re-schedules them).
 - The brain server has no authentication; anything on the LAN can use it.

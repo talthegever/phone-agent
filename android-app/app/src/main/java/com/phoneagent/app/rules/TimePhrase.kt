@@ -11,6 +11,9 @@ import java.time.temporal.ChronoUnit
 
 internal data class TimeSpan(val start: OffsetDateTime, val end: OffsetDateTime?)
 
+/** The am and pm readings of one bare clock. */
+internal data class Halves(val am: OffsetDateTime, val pm: OffsetDateTime)
+
 /** Spoken time phrases. Every word must be part of the phrase, or the answer is null. */
 internal object TimePhrase {
     /** The number words the rules know. */
@@ -48,6 +51,19 @@ internal object TimePhrase {
     /** A moment (end = null) or a from-to range. */
     fun span(words: List<String>, now: ZonedDateTime): TimeSpan? =
         moment(words, now)?.let { TimeSpan(it, null) } ?: range(words, now)
+
+    /** "at CLOCK" and nothing more, with no am or pm: when that clock next comes round in each half of the day. */
+    fun halves(words: List<String>, now: ZonedDateTime): Halves? {
+        if (words.firstOrNull() != "at") return null
+        val (clock, length) = clock(words.drop(1)) ?: return null
+        if (clock.explicit || length != words.size - 1) return null
+        val (am, pm) = clock.readings.map { next(listOf(it), now) ?: return null }
+        return Halves(am, pm)
+    }
+
+    /** [word] as a time of day that needs no am or pm added, or null. */
+    fun clockTime(word: String): LocalTime? =
+        if (word == "midnight") LocalTime.MIDNIGHT else explicitClock(word)?.readings?.single()
 
     private fun relative(words: List<String>, now: ZonedDateTime): OffsetDateTime? {
         val duration = duration(words) ?: return null
