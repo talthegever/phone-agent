@@ -11,6 +11,7 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
+import com.phoneagent.app.BuildConfig
 import com.phoneagent.app.action.ActionExecutor
 import com.phoneagent.app.action.ExecutionResult
 import com.phoneagent.app.databinding.ActivityMainBinding
@@ -52,6 +53,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        binding.versionText.text = "v${BuildConfig.VERSION_NAME}"
 
         settings = SettingsStore(this)
         speech = SpeechModule(this)

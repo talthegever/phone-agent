@@ -65,7 +65,7 @@ same question later; today it still goes to the server.
 **Stage 2: phone check-through and reminders after reboot. IN PROGRESS
 (2026-12-25).** The user doesn't want a debugging connection for this, so:
 - `scripts/dev/build-apk.sh` puts an APK in `dist/` (gitignored), named after
-  its commit. The user moves it to the phone and installs it by hand.
+  its version and commit. The user moves it to the phone and installs it by hand.
 - The app keeps a detailed log on disk and has a **Report** button: an optional
   note, then "Send file" (share sheet) or "Copy text" (last 200 lines). The
   user sends that here. It starts with the build, the phone, and the settings
@@ -93,6 +93,11 @@ Built after it, on the user's request (1.2, **not tried on the phone yet**):
 - Reminders are alarms in the Clock app (`CLAUDE.md` decision 9). What to check
   on HyperOS: that its Clock app takes the request without opening, and that the
   alarm shows up as the phone's next alarm, which is how `ClockApp` checks it.
+
+Prepared for 1.3.0, **not released**: the version on the main screen, and the
+app's own icon (`docs/app-icon.png`; also a one-colour one for themed icons and
+the status bar). The user is testing 1.2 (`425a4a2`) first; fixes from that log
+go into 1.3.0, and then `build-apk.sh`.
 
 On-phone list, then the rest of "NOT verified yet", step 3:
 - Clear the server address in Settings first: an old `127.0.0.1` works only over

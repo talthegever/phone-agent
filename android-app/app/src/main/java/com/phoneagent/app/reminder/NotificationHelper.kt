@@ -43,7 +43,7 @@ object NotificationHelper {
     fun show(context: Context, notificationId: Int, heading: String, title: String) {
         ensureChannel(context)
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(heading)
             .setContentText(title)
             .setPriority(NotificationCompat.PRIORITY_HIGH)

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Launcher icon in one colour, for themed icons. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:pathData="M41.5,32.5L36.8,24.6"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3.4"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M66.5,32.5L71.2,24.6"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3.4"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M29.8,40.5c3,-7 12,-11 24.2,-11s21.2,4 24.2,11z"
+        android:fillColor="#FFFFFF" />
+    <path
+        android:pathData="M26.5,43.5h55v4.5h-2.2c-0.8,6.4 -5.2,10 -11,10c-6.2,0 -10.6,-4 -11.6,-9.7h-5.4c-1,5.7 -5.4,9.7 -11.6,9.7c-5.8,0 -10.2,-3.6 -11,-10h-2.2z"
+        android:fillColor="#FFFFFF" />
+    <path
+        android:pathData="M29.5,56.5c2.6,3 6,4.7 10.2,4.7c6.4,0 11.2,-3.4 13.6,-9h1.4c2.4,5.6 7.2,9 13.6,9c4.2,0 7.6,-1.7 10.2,-4.7v6a4.5,4.5 0 0 1 -4.5,4.5h-40a4.5,4.5 0 0 1 -4.5,-4.5z"
+        android:fillColor="#FFFFFF" />
+    <path
+        android:pathData="M19,108v-15c0,-12 8,-20.5 19.5,-20.5h3l12.5,22l12.5,-22h3c11.5,0 19.5,8.5 19.5,20.5v15z"
+        android:fillColor="#FFFFFF" />
+    <path
+        android:pathData="M50.5,72.5h7l-1.5,5.5l2,6l-4,6.5l-4,-6.5l2,-6z"
+        android:fillColor="#FFFFFF" />
+</vector>

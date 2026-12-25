@@ -285,6 +285,12 @@ it to behave. It replaces PhoneAgent's own notification where possible.
 - **No debugging connection to the phone** (2026-12-25): connecting each time is
   a nuisance for them. Hand over an APK (`scripts/dev/build-apk.sh`) and debug
   from the log they send. Batch changes, since every build is a manual install.
+- **Versions** (2026-12-25): `x.y.z`, shown on the main screen so the user can
+  tell which build is installed. It is `appVersion` in `app/build.gradle.kts`.
+  Every build they get has a new one: `z` for a fix or small change, `y` for a
+  significant change (a feature), `x` for a fundamental one. `build-apk.sh`
+  refuses to build a second commit under the same version, and marks each build
+  with a local `vX.Y.Z` tag.
 
 - **No paid, metered API usage.** The user refuses per-call LLM API costs.
   State any cost up front and lead with free options. Their existing Claude

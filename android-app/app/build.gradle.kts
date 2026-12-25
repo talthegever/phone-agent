@@ -9,6 +9,11 @@ val gitCommit = providers.exec {
     commandLine("git", "describe", "--always", "--dirty")
 }.standardOutput.asText.get().trim()
 
+// On the main screen, so the user can tell which build is installed. Raise it
+// with every change they get: CLAUDE.md, "Versions".
+val appVersion = "1.3.0"
+val (major, minor, patch) = appVersion.split(".").map { it.toInt() }
+
 android {
     namespace = "com.phoneagent.app"
     compileSdk = 34
@@ -17,8 +22,8 @@ android {
         applicationId = "com.phoneagent.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 3
-        versionName = "1.2"
+        versionCode = major * 10_000 + minor * 100 + patch
+        versionName = appVersion
         buildConfigField("String", "GIT_COMMIT", "\"$gitCommit\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
