@@ -5,7 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.CalendarContract
-import android.util.Log
+import com.phoneagent.app.diagnostics.AppLog
 import com.phoneagent.app.intent.ActionIntent
 import com.phoneagent.app.reminder.ReminderScheduler
 import com.phoneagent.app.resolver.AppResolver
@@ -40,12 +40,12 @@ class ActionExecutor(
     } catch (e: SecurityException) {
         // A required runtime permission wasn't granted. This must surface as
         // a Failure that says so - letting it propagate would crash the app.
-        Log.e(TAG, "missing permission for $action", e)
+        AppLog.e("missing permission for $action", e)
         ExecutionResult.Failure("Missing a required permission (${e.message}).")
     } catch (e: Exception) {
         // Anything else the phone throws is an execution failure too, not a
         // server problem.
-        Log.e(TAG, "execution failed for $action", e)
+        AppLog.e("execution failed for $action", e)
         ExecutionResult.Failure("That didn't work on the phone (${e.message}).")
     }
 
@@ -117,8 +117,9 @@ class ActionExecutor(
             put(CalendarContract.Events.EVENT_TIMEZONE, TimeZone.getDefault().id)
         }
 
-        context.contentResolver.insert(CalendarContract.Events.CONTENT_URI, values)
+        val event = context.contentResolver.insert(CalendarContract.Events.CONTENT_URI, values)
             ?: return ExecutionResult.Failure("Couldn't create the calendar event.")
+        AppLog.d("calendar $calendarId, event ${event.lastPathSegment}")
 
         val start = TimeText.format(action.startTime)
         val until = givenEnd?.let { " until ${TimeText.format(it)}" }.orEmpty()
@@ -158,9 +159,5 @@ class ActionExecutor(
             }
         }
         return null
-    }
-
-    private companion object {
-        const val TAG = "PhoneAgent"
     }
 }

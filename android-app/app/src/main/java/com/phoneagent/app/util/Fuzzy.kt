@@ -41,4 +41,8 @@ object Fuzzy {
             ?.takeIf { it.second <= threshold }
             ?.first
     }
+
+    /** The [count] labels nearest to [query], nearest first: what the log shows when nothing matched. */
+    fun closest(query: String, labels: List<String>, count: Int): List<String> =
+        labels.distinct().sortedBy { distance(query, it) }.take(count)
 }

@@ -2,6 +2,7 @@ package com.phoneagent.app.resolver
 
 import android.content.Context
 import android.provider.ContactsContract
+import com.phoneagent.app.diagnostics.AppLog
 import com.phoneagent.app.util.Fuzzy
 
 data class ResolvedContact(val displayName: String, val phoneNumber: String)
@@ -12,7 +13,16 @@ class ContactResolver(private val context: Context) {
 
     fun resolve(name: String): ResolvedContact? {
         val contacts = queryContacts()
-        return Fuzzy.bestMatch(name, contacts) { it.displayName }
+        val match = Fuzzy.bestMatch(name, contacts) { it.displayName }
+        AppLog.d(
+            if (match != null) {
+                "contact \"$name\" is ${match.displayName}"
+            } else {
+                "contact \"$name\" matches none of ${contacts.size}, closest: " +
+                    Fuzzy.closest(name, contacts.map { it.displayName }, 3).joinToString()
+            },
+        )
+        return match
     }
 
     private fun queryContacts(): List<ResolvedContact> {

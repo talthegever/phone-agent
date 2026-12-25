@@ -4,6 +4,11 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization")
 }
 
+// Shown in the app's log, so a report says exactly which build it came from.
+val gitCommit = providers.exec {
+    commandLine("git", "describe", "--always", "--dirty")
+}.standardOutput.asText.get().trim()
+
 android {
     namespace = "com.phoneagent.app"
     compileSdk = 34
@@ -12,8 +17,9 @@ android {
         applicationId = "com.phoneagent.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
+        buildConfigField("String", "GIT_COMMIT", "\"$gitCommit\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -38,6 +44,7 @@ android {
 
     buildFeatures {
         viewBinding = true
+        buildConfig = true
     }
 }
 

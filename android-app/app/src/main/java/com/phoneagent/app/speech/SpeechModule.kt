@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import com.phoneagent.app.diagnostics.AppLog
 
 /**
  * Wraps Android's built-in SpeechRecognizer. Exposes plain transcript text
@@ -31,6 +32,8 @@ class SpeechModule(private val context: Context) {
                 override fun onResults(results: Bundle) {
                     val matches = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     val text = matches?.firstOrNull()
+                    val scores = results.getFloatArray(SpeechRecognizer.CONFIDENCE_SCORES)
+                    AppLog.d("mic: results $matches, confidence ${scores?.toList()}")
                     // Before the callback, which may start listening again.
                     stop()
                     if (text != null) onResult(text) else onError("Didn't catch that.")
@@ -38,14 +41,14 @@ class SpeechModule(private val context: Context) {
 
                 override fun onError(error: Int) {
                     stop()
-                    onError("Speech recognition error ($error).")
+                    onError("Speech recognition error ($error, ${errorName(error)}).")
                 }
 
-                override fun onReadyForSpeech(params: Bundle?) = Unit
-                override fun onBeginningOfSpeech() = Unit
+                override fun onReadyForSpeech(params: Bundle?) = AppLog.d("mic: ready")
+                override fun onBeginningOfSpeech() = AppLog.d("mic: speech started")
                 override fun onRmsChanged(rmsdB: Float) = Unit
                 override fun onBufferReceived(buffer: ByteArray?) = Unit
-                override fun onEndOfSpeech() = Unit
+                override fun onEndOfSpeech() = AppLog.d("mic: speech ended")
                 override fun onPartialResults(partialResults: Bundle?) = Unit
                 override fun onEvent(eventType: Int, params: Bundle?) = Unit
             },
@@ -58,12 +61,31 @@ class SpeechModule(private val context: Context) {
             // on this phone is Hebrew.
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, COMMAND_LANGUAGE)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, COMMAND_LANGUAGE)
+            // Only the first is used; the others go to the log.
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
         }
         r.startListening(intent)
     }
 
     companion object {
         private const val COMMAND_LANGUAGE = "en-US"
+
+        private fun errorName(error: Int): String = when (error) {
+            SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "network timeout"
+            SpeechRecognizer.ERROR_NETWORK -> "network"
+            SpeechRecognizer.ERROR_AUDIO -> "audio recording"
+            SpeechRecognizer.ERROR_SERVER -> "speech server"
+            SpeechRecognizer.ERROR_CLIENT -> "client"
+            SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "no speech heard"
+            SpeechRecognizer.ERROR_NO_MATCH -> "nothing recognised"
+            SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "recogniser busy"
+            SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "no microphone permission"
+            SpeechRecognizer.ERROR_TOO_MANY_REQUESTS -> "too many requests"
+            SpeechRecognizer.ERROR_SERVER_DISCONNECTED -> "speech server disconnected"
+            SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED -> "language not supported"
+            SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE -> "language not downloaded"
+            else -> "unknown"
+        }
     }
 
     fun stop() {

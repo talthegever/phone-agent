@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import com.phoneagent.app.diagnostics.AppLog
 import com.phoneagent.app.util.Fuzzy
 
 data class ResolvedApp(val packageName: String, val label: String)
@@ -14,7 +15,16 @@ class AppResolver(private val context: Context) {
 
     fun resolve(appName: String): ResolvedApp? {
         val launchable = launchableApps(context.packageManager)
-        return Fuzzy.bestMatch(appName, launchable) { it.label }
+        val match = Fuzzy.bestMatch(appName, launchable) { it.label }
+        AppLog.d(
+            if (match != null) {
+                "app \"$appName\" is ${match.label} (${match.packageName})"
+            } else {
+                "app \"$appName\" matches none of ${launchable.size}, closest: " +
+                    Fuzzy.closest(appName, launchable.map { it.label }, 5).joinToString()
+            },
+        )
+        return match
     }
 
     private fun launchableApps(pm: PackageManager): List<ResolvedApp> {

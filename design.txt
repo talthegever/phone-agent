@@ -131,6 +131,17 @@ intent/CommandInterpreter.kt
     question, or the reason nothing did. A reply to the question never goes
     to the server.
 
+diagnostics/
+    AppLog writes to logcat and to a size-capped file in the app's private,
+    not-backed-up storage. Report adds the phone's state and lets the user
+    share or copy it. It holds what was said, names and numbers, and leaves
+    the phone only when the user sends it.
+
+reminder/
+    ReminderScheduler sets an exact alarm per reminder and stores it until it
+    fires. BootReceiver, and opening the app, set the stored ones again:
+    Android drops alarms on a reboot or a force-stop.
+
 network/BrainClient.kt
     OkHttp client. POSTs the transcript to the PC Brain Server's
     /parse-intent endpoint and parses the JSON response.

@@ -66,4 +66,13 @@ class FuzzyTest {
     fun `bestMatch returns null for empty candidate list`() {
         assertNull(Fuzzy.bestMatch("spotify", emptyList<Named>()) { it.label })
     }
+
+    @Test
+    fun closestListsTheNearestLabelsOnceEach() {
+        assertEquals(
+            listOf("Dana", "Diana"),
+            Fuzzy.closest("dena", listOf("Yossi", "Diana", "Dana", "Dana", "Bartholomew"), 2),
+        )
+        assertEquals(emptyList<String>(), Fuzzy.closest("dena", emptyList(), 2))
+    }
 }

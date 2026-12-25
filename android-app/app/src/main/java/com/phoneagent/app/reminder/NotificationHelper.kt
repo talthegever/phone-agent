@@ -7,6 +7,7 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.phoneagent.app.R
+import com.phoneagent.app.diagnostics.AppLog
 
 object NotificationHelper {
     const val CHANNEL_ID = "reminders"
@@ -24,11 +25,11 @@ object NotificationHelper {
         manager.createNotificationChannel(channel)
     }
 
-    fun show(context: Context, notificationId: Int, title: String) {
+    fun show(context: Context, notificationId: Int, heading: String, title: String) {
         ensureChannel(context)
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
-            .setContentTitle("Reminder")
+            .setContentTitle(heading)
             .setContentText(title)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
@@ -37,9 +38,12 @@ object NotificationHelper {
         try {
             NotificationManagerCompat.from(context)
                 .notify(notificationId, notification)
+            val allowed = NotificationManagerCompat.from(context).areNotificationsEnabled()
+            AppLog.d("notification $notificationId posted" + if (allowed) "" else ", but notifications are turned off")
         } catch (e: SecurityException) {
             // POST_NOTIFICATIONS wasn't granted - nothing else to do from a
             // broadcast receiver with no UI to ask for it.
+            AppLog.e("notification $notificationId refused", e)
         }
     }
 }

@@ -240,6 +240,9 @@ Code: `rules/PhoneRules.parse(text, now) -> ActionIntent?`, called by
 - **Cleartext HTTP is blocked by default.** The manifest sets
   `usesCleartextTraffic="true"` on purpose — the LAN server has no TLS.
 
+- **Reminders after a reboot need "Autostart"** turned on for the app: MIUI
+  withholds the boot broadcast otherwise. Not yet confirmed on this phone.
+
 ## Environment notes
 
 - **RAM is tight (16GB).** Background processes have been OOM-killed here.
@@ -253,10 +256,15 @@ Code: `rules/PhoneRules.parse(text, now) -> ActionIntent?`, called by
   phrases; makes real, billed requests with the default provider).
 - Logs: the server writes a rotating **UTF-8** file (explicitly, or Windows
   mangles Hebrew into mojibake — there's a regression test). The app logs under
-  logcat tag **`PhoneAgent`**.
+  logcat tag **`PhoneAgent`** and to a file the user shares with its Report
+  button. Log through `diagnostics/AppLog`, not `Log`, or it isn't in the report.
 - Start the server: `.venv/Scripts/python.exe -m uvicorn brain.main:app --host 0.0.0.0 --port 8787 --reload`
 
 ## Working agreements with this user
+
+- **No debugging connection to the phone** (2026-12-25): connecting each time is
+  a nuisance for them. Hand over an APK (`scripts/dev/build-apk.sh`) and debug
+  from the log they send. Batch changes, since every build is a manual install.
 
 - **No paid, metered API usage.** The user refuses per-call LLM API costs.
   State any cost up front and lead with free options. Their existing Claude

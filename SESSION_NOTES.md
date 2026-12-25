@@ -11,8 +11,10 @@ This section is the handoff. Everything below it is the older log.
 ### Where things stand
 - **Stage 1 is built, on branch `feature/phone-rules`** (local: not merged, not
   pushed). `main` is still the state before it.
-- Run 2026-12-25, with the am/pm question added: server `pytest` 59 passed
-  (1 live test deselected), Android 99 JVM tests passed, `assembleDebug` OK.
+- Run 2026-12-25, with the log and the reboot fix added: server `pytest` 59
+  passed (1 live test deselected), Android 116 JVM tests passed,
+  `assembleDebug` OK. `lintDebug` reports 2 errors, both older than this work
+  (`AppResolver`, guarded by a version check; an exact-alarm permission).
 - **Nothing since 2026-11-15 has been installed on the phone**, stage 1
   included. No real speech, phone or model is in those numbers.
 - Common commands need no server now. Anything the rules don't match still
@@ -60,8 +62,27 @@ Added 2026-12-25: "add lunch with dana at 1", said in the evening, asks "1 AM or
 text in the log, not spoken: the app has no TTS. "tomorrow at 8" could use the
 same question later; today it still goes to the server.
 
-**Stage 2: phone check-through and reminders after reboot. NEXT.** Install and
-run the on-phone list under "NOT verified yet", step 3, starting with stage 1:
+**Stage 2: phone check-through and reminders after reboot. IN PROGRESS
+(2026-12-25).** The user doesn't want a debugging connection for this, so:
+- `scripts/dev/build-apk.sh` puts an APK in `dist/` (gitignored), named after
+  its commit. The user moves it to the phone and installs it by hand.
+- The app keeps a detailed log on disk and has a **Report** button: an optional
+  note, then "Send file" (share sheet) or "Copy text" (last 200 lines). The
+  user sends that here. It starts with the build, the phone, and the settings
+  that usually break things, then the log: every microphone result with its
+  alternatives, who understood, which app or contact matched (or the closest
+  ones), alarms set and fired with their delay, crashes.
+- Reminders are stored and set again after a reboot, an app update, or opening
+  the app (`reminder/BootReceiver`, `PendingReminders`). One that is 5 minutes
+  late or more says "Missed reminder" with its due time. **MIUI delivers the
+  reboot only with "Autostart" on for the app**; without it they come back when
+  the app is next opened.
+- Built and JVM-tested only. **None of it has run on a phone or an emulator
+  yet** (this PC has no emulator).
+
+On-phone list, then the rest of "NOT verified yet", step 3:
+- Clear the server address in Settings first: an old `127.0.0.1` works only over
+  USB.
 - With no server set in Settings, typed then spoken: "open chrome", "close
   chrome" (refusal, no re-listen), "call" + a contact, "remind me to test in 2
   minutes", "remind me to test at 6", "add a dentist appointment tomorrow at
@@ -77,9 +98,8 @@ run the on-phone list under "NOT verified yet", step 3, starting with stage 1:
 - Watch what speech recognition really writes for times ("6 p.m.", "6:00 PM",
   "ten to six"). Sentences the rules should have caught go into the tests.
 
-Then the reboot fix: reminders are lost on reboot, because
-`RECEIVE_BOOT_COMPLETED` is declared but nothing re-schedules them. Needs the
-user and the phone.
+- A reminder a few minutes ahead, then restart the phone: it must still fire,
+  with Autostart on and without opening the app.
 
 **Stage 3: the `claude -p` provider**, `brain/claude_cli_client.py` behind
 `brain/model_client.py`, as **one long-lived process**. Measured 2026-12-23
@@ -200,8 +220,6 @@ decision 4. To run today: `BRAIN_PROVIDER=ollama` in `brain-server/.env`.
 - Rotating the phone or leaving the screen for good while a command is waiting
   for the server drops that command silently (it runs in the Activity's scope).
   An open am/pm question is lost the same way.
-- Reminders don't survive a reboot (`RECEIVE_BOOT_COMPLETED` is declared but
-  nothing re-schedules them).
 - The brain server has no authentication; anything on the LAN can use it.
 - The pre-push hook (`scripts/hooks/pre-push`) is still not activated — it
   needs `git config core.hooksPath scripts/hooks`.

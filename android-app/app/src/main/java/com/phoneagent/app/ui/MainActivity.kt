@@ -5,17 +5,21 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
-import android.util.Log
 import android.view.View
+import android.widget.EditText
+import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.phoneagent.app.action.ActionExecutor
 import com.phoneagent.app.databinding.ActivityMainBinding
+import com.phoneagent.app.diagnostics.AppLog
+import com.phoneagent.app.diagnostics.Report
 import com.phoneagent.app.intent.CommandInterpreter
 import com.phoneagent.app.intent.Interpretation
 import com.phoneagent.app.network.BrainClient
 import com.phoneagent.app.permissions.PermissionManager
+import com.phoneagent.app.reminder.ReminderScheduler
 import com.phoneagent.app.settings.SettingsStore
 import com.phoneagent.app.speech.SpeechModule
 import kotlinx.coroutines.Dispatchers
@@ -38,7 +42,8 @@ class MainActivity : AppCompatActivity() {
     private var openQuestion: Interpretation.Asks? = null
 
     private val permissionLauncher =
-        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { answers ->
+            AppLog.d("permissions answered: $answers")
             promptForMissingSpecialPermissions()
         }
 
@@ -52,20 +57,23 @@ class MainActivity : AppCompatActivity() {
         executor = ActionExecutor(applicationContext)
 
         binding.sendButton.setOnClickListener {
-            Log.d(TAG, "sendButton clicked")
             val text = binding.commandInput.text.toString().trim()
             if (text.isNotEmpty()) {
                 binding.commandInput.text.clear()
                 handleCommand(text)
-            } else {
-                Log.d(TAG, "sendButton clicked with empty input, ignoring")
             }
         }
 
         binding.micButton.setOnClickListener { startVoiceInput() }
+        binding.reportButton.setOnClickListener { reportProblem() }
         binding.settingsButton.setOnClickListener {
             startActivity(Intent(this, SettingsActivity::class.java))
         }
+
+        AppLog.d("screen opened: " + Report.state(this).joinToString("; "))
+        // A force-stop drops the alarms, and MIUI may not deliver the restart
+        // broadcast (BootReceiver), so opening the app sets them again too.
+        lifecycleScope.launch(Dispatchers.IO) { ReminderScheduler(applicationContext).restore("app opened") }
 
         // Ask for everything the fixed v1 action set can possibly need up
         // front, on first open - not lazily when a command happens to fail.
@@ -119,6 +127,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        AppLog.d("screen closed" + if (openQuestion != null) ", dropping an open question" else "")
         speech.stop()
     }
 
@@ -146,6 +155,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun handleCommand(text: String, isVoiceInput: Boolean = false, retryCount: Int = 0) {
         appendLog("heard: $text")
+        AppLog.d((if (isVoiceInput) "spoken" else "typed") + ", retry $retryCount, question open: ${openQuestion != null}")
         val interpreter = CommandInterpreter(serverCall())
         val open = openQuestion
 
@@ -179,7 +189,7 @@ class MainActivity : AppCompatActivity() {
             is Interpretation.Dropped -> appendLog("did: ${result.reason}")
             is Interpretation.NotUnderstood -> {
                 appendLog("did: ${result.reason}")
-                result.cause?.let { Log.e(TAG, "server request failed", it) }
+                result.cause?.let { AppLog.e("server request failed", it) }
                 appendLog("PhoneAgent: sorry, could you say that again?")
                 // Bounded: an unreachable server or a persistently
                 // unrecognized command must not re-trigger the mic forever.
@@ -196,19 +206,39 @@ class MainActivity : AppCompatActivity() {
         val host = settings.serverHost
         val port = settings.serverPort
         return { text ->
-            Log.d(TAG, "calling brain server at $host:$port")
-            BrainClient(host, port).parseIntent(text).also { Log.d(TAG, "raw response: $it") }
+            AppLog.d("calling brain server at $host:$port")
+            BrainClient(host, port).parseIntent(text).also { AppLog.d("raw response: $it") }
         }
     }
 
+    /** Lets the user say what went wrong and send the log, with no debugging connection. */
+    private fun reportProblem() {
+        val note = EditText(this).apply { hint = "What went wrong? (optional)" }
+        fun withNote(send: () -> Unit) {
+            val text = note.text.toString().trim()
+            AppLog.d("=== PROBLEM REPORTED: ${text.ifEmpty { "(no note)" }}")
+            send()
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Report a problem")
+            .setMessage("The log holds what you said, names of contacts and apps, numbers dialled and reminder titles.")
+            .setView(note)
+            .setPositiveButton("Send file") { _, _ -> withNote { Report.share(this) } }
+            .setNeutralButton("Copy text") { _, _ ->
+                withNote { Report.copy(this) }
+                Toast.makeText(this, "Log copied", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
     private fun appendLog(line: String) {
-        Log.d(TAG, line)
+        AppLog.d(line)
         binding.logText.append("$line\n")
         binding.logScroll.post { binding.logScroll.fullScroll(View.FOCUS_DOWN) }
     }
 
     companion object {
-        private const val TAG = "PhoneAgent"
         private const val MAX_VOICE_RETRIES = 2
     }
 }
