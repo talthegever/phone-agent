@@ -12,11 +12,11 @@ This section is the handoff. Everything below it is the older log.
 - **Stage 1 is built, on branch `feature/phone-rules`** (local: not merged, not
   pushed). `main` is still the state before it.
 - Run 2026-12-25, with the log and the reboot fix added: server `pytest` 59
-  passed (1 live test deselected), Android 116 JVM tests passed,
+  passed (1 live test deselected), Android 117 JVM tests passed,
   `assembleDebug` OK. `lintDebug` reports 2 errors, both older than this work
   (`AppResolver`, guarded by a version check; an exact-alarm permission).
-- **Nothing since 2026-11-15 has been installed on the phone**, stage 1
-  included. No real speech, phone or model is in those numbers.
+- Build `84d49e1` was installed on the phone on 2026-12-25; what its first log
+  showed is under stage 2.
 - Common commands need no server now. Anything the rules don't match still
   gets no answer out of the box: the server defaults to
   `BRAIN_PROVIDER=anthropic` with no key and answers 503.
@@ -77,8 +77,19 @@ same question later; today it still goes to the server.
   late or more says "Missed reminder" with its due time. **MIUI delivers the
   reboot only with "Autostart" on for the app**; without it they come back when
   the app is next opened.
-- Built and JVM-tested only. **None of it has run on a phone or an emulator
-  yet** (this PC has no emulator).
+
+First log from the phone (2026-12-25, build `84d49e1`, Android 15, HyperOS 2):
+- Works: typed "open chrome"; a spoken event ("tomorrow at 3:00 p.m."); the
+  am-or-pm question by voice, including the mic re-opening ("add lunch at 1:00"
+  -> "a.m."); setting a reminder by voice; sending the log.
+- Recognition writes "3:00 p.m.", "1:00", and "a.m." for a lone "AM". With the
+  `en-US` pin and a Hebrew phone, all the transcripts were English.
+- Failed: "remind me remind me to test in 2 minutes" (a false start). Now one
+  opening, with a test.
+- The user looked for the reminder in the Clock app, so the result line now says
+  it comes as a notification.
+- **Not known yet:** whether a reminder's notification arrives. The log was sent
+  four minutes before the only one was due.
 
 On-phone list, then the rest of "NOT verified yet", step 3:
 - Clear the server address in Settings first: an old `127.0.0.1` works only over

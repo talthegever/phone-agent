@@ -132,7 +132,11 @@ class ActionExecutor(
         }
 
         return if (reminderScheduler.schedule(action.title, action.time)) {
-            ExecutionResult.Success("Reminder set: \"${action.title}\" for ${TimeText.format(action.time)}.")
+            // Said because the Clock app is where the user looked for it.
+            ExecutionResult.Success(
+                "Reminder set: \"${action.title}\" for ${TimeText.format(action.time)}. " +
+                    "It will come as a notification, not in the Clock app.",
+            )
         } else {
             ExecutionResult.Failure("Couldn't schedule the reminder (exact-alarm permission missing?).")
         }

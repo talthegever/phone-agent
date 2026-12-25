@@ -42,6 +42,22 @@ class PhoneRulesReminderTest {
         )
     }
 
+    /** Seen on the phone, 2026-12-25: a false start is transcribed as said. */
+    @Test
+    fun aRepeatedOpeningIsOneReminder() {
+        check(
+            listOf(
+                "remind me remind me to test in 2 minutes" to reminder("test", "11-15T18:12"),
+                "remind me to remind me to test in 2 minutes" to reminder("test", "11-15T18:12"),
+                "Remind me remind me remind me to test in 2 minutes" to reminder("test", "11-15T18:12"),
+                "remind me remind me in 2 minutes to test" to reminder("test", "11-15T18:12"),
+                "remind me remind me" to null,
+                "remind me remind me to test" to null,
+                "remind me to test in 2 minutes remind me to test in 3 minutes" to null,
+            ),
+        )
+    }
+
     @Test
     fun everydayTitlesAreNotOverRefused() {
         check(
