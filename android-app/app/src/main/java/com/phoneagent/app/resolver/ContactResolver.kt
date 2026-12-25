@@ -7,22 +7,23 @@ import com.phoneagent.app.util.Fuzzy
 
 data class ResolvedContact(val displayName: String, val phoneNumber: String)
 
-/** Resolves a spoken contact name to a phone number via ContactsContract.
+/** Resolves a spoken contact name to phone numbers via ContactsContract.
  * Requires READ_CONTACTS (see AndroidManifest.xml / PermissionManager). */
 class ContactResolver(private val context: Context) {
 
-    fun resolve(name: String): ResolvedContact? {
+    /** Everyone [name] can mean, by [ContactMatch]: empty for nobody, several when the user has to choose. */
+    fun resolve(name: String): List<ResolvedContact> {
         val contacts = queryContacts()
-        val match = Fuzzy.bestMatch(name, contacts) { it.displayName }
+        val matches = ContactMatch.find(name, contacts)
         AppLog.d(
-            if (match != null) {
-                "contact \"$name\" is ${match.displayName}"
+            if (matches.isNotEmpty()) {
+                "contact \"$name\" is ${matches.joinToString(" or ") { it.displayName }}"
             } else {
                 "contact \"$name\" matches none of ${contacts.size}, closest: " +
                     Fuzzy.closest(name, contacts.map { it.displayName }, 3).joinToString()
             },
         )
-        return match
+        return matches
     }
 
     private fun queryContacts(): List<ResolvedContact> {

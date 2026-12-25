@@ -74,19 +74,22 @@ class ActionExecutor(
         ExecutionResult.Failure("Closing apps isn't supported yet.")
 
     private fun call(action: ActionIntent.Call): ExecutionResult {
-        val number = action.phoneNumber ?: action.contactName?.let { name ->
-            contactResolver.resolve(name)?.phoneNumber
+        action.phoneNumber?.let { return dial(it, action.contactName) }
+        val name = action.contactName ?: return ExecutionResult.Failure("Couldn't tell who to call.")
+        val contacts = contactResolver.resolve(name)
+        return when (contacts.size) {
+            0 -> ExecutionResult.Failure("Couldn't find a number for \"$name\".")
+            1 -> contacts.single().let { dial(it.phoneNumber, it.displayName) }
+            else -> ExecutionResult.Choose("${contacts.size} numbers fit \"$name\". Which one?", contacts)
         }
-        if (number == null) {
-            val who = action.contactName ?: action.phoneNumber ?: "that contact"
-            return ExecutionResult.Failure("Couldn't find a number for \"$who\".")
-        }
+    }
 
+    private fun dial(number: String, name: String?): ExecutionResult {
         val dialIntent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$number")).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         context.startActivity(dialIntent)
-        return ExecutionResult.Success("Opened dialer for $number.")
+        return ExecutionResult.Success("Opened dialer for ${if (name == null) number else "$name, $number"}.")
     }
 
     private fun createCalendarEvent(action: ActionIntent.CreateCalendarEvent): ExecutionResult {

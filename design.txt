@@ -161,7 +161,9 @@ intent/ActionIntent.kt
 resolver/
     Deterministic, on-device resolution helpers:
       - app name -> package name, via PackageManager
-      - contact name -> phone number, via ContactsContract
+      - contact name -> phone number, via ContactsContract. ContactMatch also
+        finds names in Hebrew letters by their sound (HebrewSound), and the
+        user chooses when several fit
     The PC model only ever returns raw slot text (e.g. app_name: "spotify").
     All fuzzy matching against what's actually installed / actually in
     the user's contacts happens on-device in Kotlin, never in the model.

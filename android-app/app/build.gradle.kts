@@ -11,7 +11,7 @@ val gitCommit = providers.exec {
 
 // On the main screen, so the user can tell which build is installed. Raise it
 // with every change they get: CLAUDE.md, "Versions".
-val appVersion = "1.3.0"
+val appVersion = "1.4.0"
 val (major, minor, patch) = appVersion.split(".").map { it.toInt() }
 
 android {

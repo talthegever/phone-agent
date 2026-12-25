@@ -240,6 +240,20 @@ it to behave. It replaces PhoneAgent's own notification where possible.
   report "set" unchecked: that was the CloseApp mistake (5b).
 - Clock alarms have no seconds: "in 2 minutes" goes to the nearest minute.
 
+### 10. Hebrew contacts are matched by sound
+User's request, 2026-12-25. Recognition stays English only (decision 3), so it
+writes "Abba" for אבא, and most of the user's contacts are in Hebrew.
+
+- `resolver/HebrewSound` compares Latin letters with Hebrew ones by fixed costs;
+  `ContactMatch` picks. No model, no network, no translation beyond a few family
+  words ("mom" is אמא). Hebrew is hardcoded; the user agreed to that.
+- Order: a whole name before a part of one, and in each English before Hebrew. So
+  "Emma" is the contact אמא rather than "Emma Tours".
+- When several fit, the user picks from a list (`ExecutionResult.Choose`); the
+  app doesn't guess who to call. The dialer still opens without calling (5).
+- The names in `HebrewSoundTest` are the current truth. Add the ones that fail on
+  the phone there, and keep its list of names that must not match.
+
 ---
 
 ## MIUI/HyperOS gotchas (rediscovered the hard way)
@@ -255,8 +269,8 @@ it to behave. It replaces PhoneAgent's own notification where possible.
 - The phone's UI is in **Hebrew**; MIUI labels also drift between versions, so
   give the user positional hints, not just exact label text. `SpeechModule`
   pins the recognizer to `en-US` so recognition doesn't follow the device
-  locale (English-only is decision 3). Whether that pin actually changes the
-  transcripts on this phone is **not yet verified on-device**.
+  locale (English-only is decision 3). All transcripts in the 2026-12-25 logs
+  came back in English.
 - **Cleartext HTTP is blocked by default.** The manifest sets
   `usesCleartextTraffic="true"` on purpose — the LAN server has no TLS.
 

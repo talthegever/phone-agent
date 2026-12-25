@@ -17,11 +17,13 @@ import com.phoneagent.app.action.ExecutionResult
 import com.phoneagent.app.databinding.ActivityMainBinding
 import com.phoneagent.app.diagnostics.AppLog
 import com.phoneagent.app.diagnostics.Report
+import com.phoneagent.app.intent.ActionIntent
 import com.phoneagent.app.intent.CommandInterpreter
 import com.phoneagent.app.intent.Interpretation
 import com.phoneagent.app.network.BrainClient
 import com.phoneagent.app.permissions.PermissionManager
 import com.phoneagent.app.reminder.ReminderScheduler
+import com.phoneagent.app.resolver.ResolvedContact
 import com.phoneagent.app.settings.SettingsStore
 import com.phoneagent.app.speech.SpeechModule
 import kotlinx.coroutines.Dispatchers
@@ -180,14 +182,12 @@ class MainActivity : AppCompatActivity() {
             is Interpretation.Understood -> {
                 appendLog("understood (${result.source.name.lowercase(Locale.ROOT)}): ${result.action}")
                 lifecycleScope.launch {
-                    val outcome = withContext(Dispatchers.IO) { executor.execute(result.action) }
-                    appendLog("did: ${outcome.message}")
+                    val outcome = run(result.action)
                     // Only names have one, and a name that wasn't found did nothing.
                     val alternative = result.alternative
                     if (outcome is ExecutionResult.Failure && alternative != null) {
                         appendLog("trying without the repeat: $alternative")
-                        val second = withContext(Dispatchers.IO) { executor.execute(alternative) }
-                        appendLog("did: ${second.message}")
+                        run(alternative)
                     }
                 }
             }
@@ -208,6 +208,26 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    private suspend fun run(action: ActionIntent): ExecutionResult {
+        val outcome = withContext(Dispatchers.IO) { executor.execute(action) }
+        appendLog("did: ${outcome.message}")
+        if (outcome is ExecutionResult.Choose) choose(outcome.contacts)
+        return outcome
+    }
+
+    private fun choose(contacts: List<ResolvedContact>) {
+        val labels = contacts.map { "${it.displayName}\n${it.phoneNumber}" }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("Call who?")
+            .setItems(labels) { _, at ->
+                val chosen = contacts[at]
+                appendLog("chosen: ${chosen.displayName}")
+                lifecycleScope.launch { run(ActionIntent.Call(chosen.displayName, chosen.phoneNumber)) }
+            }
+            .setNegativeButton("Cancel") { _, _ -> appendLog("did: nobody chosen, so no call.") }
+            .show()
     }
 
     /** The server request for [CommandInterpreter], or null when no server is configured. */

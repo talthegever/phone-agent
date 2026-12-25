@@ -12,7 +12,7 @@ This section is the handoff. Everything below it is the older log.
 - **Stage 1 is built, on branch `feature/phone-rules`** (local: not merged, not
   pushed). `main` is still the state before it.
 - Run 2026-12-25, with the log and the reboot fix added: server `pytest` 59
-  passed (1 live test deselected), Android 136 JVM tests passed,
+  passed (1 live test deselected), Android 147 JVM tests passed,
   `assembleDebug` OK. `lintDebug` reports 2 errors, both older than this work
   (`AppResolver`, guarded by a version check; an exact-alarm permission).
 - Build `84d49e1` was installed on the phone on 2026-12-25; what its first log
@@ -104,13 +104,15 @@ Second log (2026-12-25, 1.2, `425a4a2`):
 - Reopening the mic right after an error failed with "disconnected" and used up
   one of the question's repeats. Now it is reopened after a short delay.
 - "add lunch at 1" came back twice as "at lunch at 1:00". Now read as "add".
-- **Open: contacts saved in Hebrew can't be called.** "call Abba" and "call Emma"
-  (אבא, אמא) matched none of 2083 contacts: recognition writes Latin letters.
+- Contacts saved in Hebrew couldn't be called: "call Abba" and "call Emma" (אבא,
+  אמא) matched nobody. Fixed in 1.4.0 (`CLAUDE.md` decision 10).
+- The user confirmed that the Clock app's alarms rang.
 - "open chrome chrome" was once heard as "open home" and opened Smart Home.
 
 1.3.0 has those fixes, the version on the main screen, and the app's own icon
 (`docs/app-icon.png`; also a one-colour one for themed icons and the status bar).
-**Not tried on the phone yet.**
+The user skipped it: **1.4.0 adds Hebrew contacts and a list to choose from when
+several fit, and holds both. Not tried on the phone yet.**
 
 On-phone list, then the rest of "NOT verified yet", step 3:
 - Clear the server address in Settings first: an old `127.0.0.1` works only over
