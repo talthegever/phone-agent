@@ -12,7 +12,7 @@ This section is the handoff. Everything below it is the older log.
 - **Stage 1 is built, on branch `feature/phone-rules`** (local: not merged, not
   pushed). `main` is still the state before it.
 - Run 2026-12-25, with the log and the reboot fix added: server `pytest` 59
-  passed (1 live test deselected), Android 129 JVM tests passed,
+  passed (1 live test deselected), Android 136 JVM tests passed,
   `assembleDebug` OK. `lintDebug` reports 2 errors, both older than this work
   (`AppResolver`, guarded by a version check; an exact-alarm permission).
 - Build `84d49e1` was installed on the phone on 2026-12-25; what its first log
@@ -87,17 +87,30 @@ First log from the phone (2026-12-25, build `84d49e1`, Android 15, HyperOS 2):
 - The user then confirmed that the reminder's notification arrived.
 - Failed: "remind me remind me to test in 2 minutes" (the user did say it twice).
 
-Built after it, on the user's request (1.2, **not tried on the phone yet**):
+Built after it, on the user's request (1.2):
 - Repeats are taken out when the sentence as heard doesn't work
   (`rules/Repeats`, `CLAUDE.md` decision 8).
-- Reminders are alarms in the Clock app (`CLAUDE.md` decision 9). What to check
-  on HyperOS: that its Clock app takes the request without opening, and that the
-  alarm shows up as the phone's next alarm, which is how `ClockApp` checks it.
+- Reminders are alarms in the Clock app (`CLAUDE.md` decision 9).
 
-Prepared for 1.3.0, **not released**: the version on the main screen, and the
-app's own icon (`docs/app-icon.png`; also a one-colour one for themed icons and
-the status bar). The user is testing 1.2 (`425a4a2`) first; fixes from that log
-go into 1.3.0, and then `build-apk.sh`.
+Second log (2026-12-25, 1.2, `425a4a2`):
+- Works: HyperOS's Clock app takes the alarm, and it shows as the phone's next
+  alarm within 0.3 s; a repeated "remind me"; "open chrome chrome" by its second
+  reading; a reminder for Monday stays PhoneAgent's own (still to ring);
+  "close chrome" refuses; "p.m." as a reply; silence gives up after two repeats.
+- An alarm asked for while an earlier one waits can't be checked, as expected.
+- The user: after a sentence it doesn't understand, the wait to speak again is far
+  too short. Silence gets 5 s, but any short sound ended the turn after about 1 s
+  (error 7). Now at least 4 s (`speech/Patience`).
+- Reopening the mic right after an error failed with "disconnected" and used up
+  one of the question's repeats. Now it is reopened after a short delay.
+- "add lunch at 1" came back twice as "at lunch at 1:00". Now read as "add".
+- **Open: contacts saved in Hebrew can't be called.** "call Abba" and "call Emma"
+  (אבא, אמא) matched none of 2083 contacts: recognition writes Latin letters.
+- "open chrome chrome" was once heard as "open home" and opened Smart Home.
+
+1.3.0 has those fixes, the version on the main screen, and the app's own icon
+(`docs/app-icon.png`; also a one-colour one for themed icons and the status bar).
+**Not tried on the phone yet.**
 
 On-phone list, then the rest of "NOT verified yet", step 3:
 - Clear the server address in Settings first: an old `127.0.0.1` works only over

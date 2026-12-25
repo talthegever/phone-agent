@@ -3,6 +3,9 @@ package com.phoneagent.app.speech
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -15,13 +18,19 @@ import com.phoneagent.app.diagnostics.AppLog
  */
 class SpeechModule(private val context: Context) {
     private var recognizer: SpeechRecognizer? = null
+    private val main = Handler(Looper.getMainLooper())
 
+    /** One turn to speak. It ends with a result or an error; see [Patience] for when the mic reopens within it. */
     fun startListening(onResult: (String) -> Unit, onError: (String) -> Unit) {
         if (!SpeechRecognizer.isRecognitionAvailable(context)) {
             onError("Speech recognition isn't available on this device.")
             return
         }
 
+        listen(Patience(SystemClock.elapsedRealtime()), onResult, onError)
+    }
+
+    private fun listen(patience: Patience, onResult: (String) -> Unit, onError: (String) -> Unit) {
         // A second tap on the mic must not leave an earlier recognizer alive.
         stop()
 
@@ -41,10 +50,20 @@ class SpeechModule(private val context: Context) {
 
                 override fun onError(error: Int) {
                     stop()
-                    onError("Speech recognition error ($error, ${errorName(error)}).")
+                    if (patience.listenAgain(error, SystemClock.elapsedRealtime())) {
+                        AppLog.d("mic: error $error, ${errorName(error)}; still listening")
+                        // Reopened at once, the speech service answers "disconnected".
+                        main.postDelayed({ listen(patience, onResult, onError) }, REOPEN_DELAY_MS)
+                    } else {
+                        onError("Speech recognition error ($error, ${errorName(error)}).")
+                    }
                 }
 
-                override fun onReadyForSpeech(params: Bundle?) = AppLog.d("mic: ready")
+                override fun onReadyForSpeech(params: Bundle?) {
+                    AppLog.d("mic: ready")
+                    patience.ready(SystemClock.elapsedRealtime())
+                }
+
                 override fun onBeginningOfSpeech() = AppLog.d("mic: speech started")
                 override fun onRmsChanged(rmsdB: Float) = Unit
                 override fun onBufferReceived(buffer: ByteArray?) = Unit
@@ -69,6 +88,7 @@ class SpeechModule(private val context: Context) {
 
     companion object {
         private const val COMMAND_LANGUAGE = "en-US"
+        private const val REOPEN_DELAY_MS = 250L
 
         private fun errorName(error: Int): String = when (error) {
             SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "network timeout"
@@ -89,6 +109,7 @@ class SpeechModule(private val context: Context) {
     }
 
     fun stop() {
+        main.removeCallbacksAndMessages(null)
         recognizer?.destroy()
         recognizer = null
     }

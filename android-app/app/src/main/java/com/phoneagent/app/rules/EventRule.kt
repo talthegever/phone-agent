@@ -8,6 +8,9 @@ import java.util.Locale
 /** Calendar events: "add/create/schedule/set up TITLE WHEN", or "meeting with ... WHEN". */
 internal object EventRule {
     private val VERBS = setOf("add", "create", "schedule")
+
+    /** Speech recognition often writes "add lunch at 1" as "at lunch at 1:00". */
+    private const val MISHEARD_ADD = "at"
     private val ARTICLES = setOf("a", "an", "the", "my")
     private val NOUNS = (
         "appointment meeting lunch dinner breakfast brunch call interview lesson class party date " +
@@ -53,7 +56,7 @@ internal object EventRule {
 
     private fun find(s: Sentence, now: ZonedDateTime): Found? {
         val verbLength = when {
-            s.lower.first() in VERBS -> 1
+            s.lower.first() in VERBS || s.lower.first() == MISHEARD_ADD -> 1
             s.lower.first() == "set" && s.lower.getOrNull(1) == "up" -> 2
             else -> 0
         }
@@ -93,7 +96,7 @@ internal object EventRule {
         if (verbLength == 0 && bare.any { it in NEWS_ABOUT_AN_EVENT }) return null
         val isEvent = when {
             verbLength == 0 -> isNounPhrase(title)
-            inCalendar -> true
+            inCalendar && s.lower.first() != MISHEARD_ADD -> true
             else -> isHeadedByNoun(title)
         }
         if (!isEvent) return null

@@ -107,7 +107,8 @@ ui/
 
 speech/SpeechModule.kt
     Wraps Android's SpeechRecognizer. Exposes a plain-text transcript to
-    the rest of the app. No NLU logic lives here.
+    the rest of the app. No NLU logic lives here. Patience decides when the
+    mic reopens within one turn, so a short noise doesn't end it.
 
 rules/
     PhoneRules.parse(text, now) -> ActionIntent or null. Pure Kotlin, no
