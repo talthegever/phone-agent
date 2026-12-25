@@ -317,8 +317,10 @@ writes "Abba" for אבא, and most of the user's contacts are in Hebrew.
   but **every commit hash changed**: hashes quoted in these docs are the new
   ones. On 2026-12-14 the old copy (the whole `ai/` folder) was removed from
   the monorepo; it survives only in that repo's history.
-- **Remote: `talthegever/phone-agent` on GitHub (private)**, created
-  2026-12-14. `gh` is signed in and set up for git, so `git push` works from
+- **Remote: `talthegever/phone-agent` on GitHub, public since 2026-12-25**
+  (created 2026-12-14); `main` is the version the user goes with. Everything
+  committed is public, so **nothing from the phone's logs goes into the repo as
+  it is**: contact names, numbers, titles. Use made-up ones in tests and notes. `gh` is signed in and set up for git, so `git push` works from
   Claude's shell (`gh` is at `C:\Program Files\GitHub CLI\gh.exe` if it isn't
   on PATH). Routine local commits are pre-authorized; push when the user
   asks. Standing limit: **don't delete anything already on a remote**.

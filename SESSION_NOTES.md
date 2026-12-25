@@ -9,8 +9,11 @@ stale; check before trusting it.
 This section is the handoff. Everything below it is the older log.
 
 ### Where things stand
-- **Stage 1 is built, on branch `feature/phone-rules`** (local: not merged, not
-  pushed). `main` is still the state before it.
+- **Stage 1 is built, and stage 2 is being tried on the phone.** Both are in
+  `main` and on GitHub since 2026-12-25.
+- The 1.4.0 APK the user has calls itself `0bb9ab0`. That commit was replaced by
+  `fdcd0f3` before the push, to take real contact names out of the tests; the
+  app's code is the same.
 - Run 2026-12-25, with the log and the reboot fix added: server `pytest` 59
   passed (1 live test deselected), Android 147 JVM tests passed,
   `assembleDebug` OK. `lintDebug` reports 2 errors, both older than this work
