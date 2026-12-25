@@ -120,6 +120,8 @@ rules/
       - Title: refuses a reminder/event title that still holds part of a
         time or date the rules did not understand.
       - ReminderRule, EventRule, and open/close/call in PhoneRules.
+      - Repeats: when no rule matches the sentence as heard, it is tried again
+        without the words said twice in a row.
       - AmOrPm: the one question the app can ask. PhoneRules.question returns
         it for an event with no am/pm whose next clock time falls between
         midnight and 6 AM ("add lunch with dana at 1" in the evening), and it
@@ -138,6 +140,8 @@ diagnostics/
     the phone only when the user sends it.
 
 reminder/
+    ClockAlarm says whether the Clock app can hold a reminder (the next 24
+    hours); ClockApp sets it there and checks. For the rest,
     ReminderScheduler sets an exact alarm per reminder and stores it until it
     fires. BootReceiver, and opening the app, set the stored ones again:
     Android drops alarms on a reboot or a force-stop.
@@ -198,9 +202,10 @@ Call                    contact_name OR       Intent(ACTION_DIAL) opens the dial
 CreateCalendarEvent     title, start_time,    CalendarContract.Events content provider     READ_CALENDAR, WRITE_CALENDAR
                         [end_time]            insert
 
-CreateReminder          title, time           AlarmManager.setExactAndAllowWhileIdle       SCHEDULE_EXACT_ALARM,                 Fires the app's own
-                                               + a local notification                      POST_NOTIFICATIONS                    notification; not tied
-                                                                                                                                  to any other app.
+CreateReminder          title, time           Next 24 hours: Intent(ACTION_SET_ALARM)    SET_ALARM, SCHEDULE_EXACT_ALARM,      An alarm in the
+                                              to the Clock app. Later, or if that        POST_NOTIFICATIONS                    phone's Clock app.
+                                              can't be confirmed: AlarmManager + a
+                                              notification with the alarm sound.
 
 Unknown                 —                     Show "didn't understand" in the UI and ask  —                                     Any transcript that
                                                "could you say that again?"; if the         doesn't validate against

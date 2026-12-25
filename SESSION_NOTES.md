@@ -12,7 +12,7 @@ This section is the handoff. Everything below it is the older log.
 - **Stage 1 is built, on branch `feature/phone-rules`** (local: not merged, not
   pushed). `main` is still the state before it.
 - Run 2026-12-25, with the log and the reboot fix added: server `pytest` 59
-  passed (1 live test deselected), Android 117 JVM tests passed,
+  passed (1 live test deselected), Android 129 JVM tests passed,
   `assembleDebug` OK. `lintDebug` reports 2 errors, both older than this work
   (`AppResolver`, guarded by a version check; an exact-alarm permission).
 - Build `84d49e1` was installed on the phone on 2026-12-25; what its first log
@@ -84,12 +84,15 @@ First log from the phone (2026-12-25, build `84d49e1`, Android 15, HyperOS 2):
   -> "a.m."); setting a reminder by voice; sending the log.
 - Recognition writes "3:00 p.m.", "1:00", and "a.m." for a lone "AM". With the
   `en-US` pin and a Hebrew phone, all the transcripts were English.
-- Failed: "remind me remind me to test in 2 minutes" (a false start). Now one
-  opening, with a test.
-- The user looked for the reminder in the Clock app, so the result line now says
-  it comes as a notification.
-- **Not known yet:** whether a reminder's notification arrives. The log was sent
-  four minutes before the only one was due.
+- The user then confirmed that the reminder's notification arrived.
+- Failed: "remind me remind me to test in 2 minutes" (the user did say it twice).
+
+Built after it, on the user's request (1.2, **not tried on the phone yet**):
+- Repeats are taken out when the sentence as heard doesn't work
+  (`rules/Repeats`, `CLAUDE.md` decision 8).
+- Reminders are alarms in the Clock app (`CLAUDE.md` decision 9). What to check
+  on HyperOS: that its Clock app takes the request without opening, and that the
+  alarm shows up as the phone's next alarm, which is how `ClockApp` checks it.
 
 On-phone list, then the rest of "NOT verified yet", step 3:
 - Clear the server address in Settings first: an old `127.0.0.1` works only over
@@ -98,8 +101,11 @@ On-phone list, then the rest of "NOT verified yet", step 3:
   chrome" (refusal, no re-listen), "call" + a contact, "remind me to test in 2
   minutes", "remind me to test at 6", "add a dentist appointment tomorrow at
   3pm" (check the event in the calendar app).
-- Two reminders with the same title a minute apart: both must fire, as two
-  notifications.
+- "remind me to test in 2 minutes": an alarm in the Clock app that rings. The
+  same with an earlier alarm already set, and two in a row.
+- A reminder more than 24 hours ahead: PhoneAgent's own, listed under "reminders
+  waiting" in the report.
+- "remind me remind me to test in 2 minutes", "open chrome chrome".
 - Gibberish by voice with no server: re-listens, stops after 2.
 - After 1 PM, "add lunch at 1" by voice: asks "1 AM or 1 PM?" and re-listens.
   Try "PM", "1 PM", silence, and an unclear reply (repeats twice, then "nothing
@@ -109,8 +115,8 @@ On-phone list, then the rest of "NOT verified yet", step 3:
 - Watch what speech recognition really writes for times ("6 p.m.", "6:00 PM",
   "ten to six"). Sentences the rules should have caught go into the tests.
 
-- A reminder a few minutes ahead, then restart the phone: it must still fire,
-  with Autostart on and without opening the app.
+- Restarting the phone matters now only for a reminder more than 24 hours ahead,
+  with Autostart on. The user considers it not critical.
 
 **Stage 3: the `claude -p` provider**, `brain/claude_cli_client.py` behind
 `brain/model_client.py`, as **one long-lived process**. Measured 2026-12-23

@@ -12,6 +12,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.phoneagent.app.action.ActionExecutor
+import com.phoneagent.app.action.ExecutionResult
 import com.phoneagent.app.databinding.ActivityMainBinding
 import com.phoneagent.app.diagnostics.AppLog
 import com.phoneagent.app.diagnostics.Report
@@ -179,6 +180,13 @@ class MainActivity : AppCompatActivity() {
                 lifecycleScope.launch {
                     val outcome = withContext(Dispatchers.IO) { executor.execute(result.action) }
                     appendLog("did: ${outcome.message}")
+                    // Only names have one, and a name that wasn't found did nothing.
+                    val alternative = result.alternative
+                    if (outcome is ExecutionResult.Failure && alternative != null) {
+                        appendLog("trying without the repeat: $alternative")
+                        val second = withContext(Dispatchers.IO) { executor.execute(alternative) }
+                        appendLog("did: ${second.message}")
+                    }
                 }
             }
             is Interpretation.Asks -> {

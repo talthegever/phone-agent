@@ -5,7 +5,10 @@ import com.phoneagent.app.intent.ActionIntent.CreateCalendarEvent
 /** An event that is clear except for its half of the day: the question to ask, and what each reply means. */
 data class AmOrPm(val text: String, val am: CreateCalendarEvent, val pm: CreateCalendarEvent) {
     /** The event [reply] chooses, or null when it isn't clearly one of the two. */
-    fun answer(reply: String): CreateCalendarEvent? {
+    fun answer(reply: String): CreateCalendarEvent? =
+        Repeats.versions(reply).firstNotNullOfOrNull { choice(it) }
+
+    private fun choice(reply: String): CreateCalendarEvent? {
         val said = Sentence.of(reply)?.lower?.joinToString(" ")?.removePrefix("at ") ?: return null
         val match = HALF.matchEntire(said)
         val time = if (match == null) {

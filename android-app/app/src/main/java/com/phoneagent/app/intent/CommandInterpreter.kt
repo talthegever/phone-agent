@@ -9,7 +9,12 @@ import java.time.ZonedDateTime
 sealed class Interpretation {
     enum class Source { PHONE, SERVER }
 
-    data class Understood(val action: ActionIntent, val source: Source) : Interpretation()
+    /** [alternative] is a second reading, for when nothing on the phone has the name in [action]. */
+    data class Understood(
+        val action: ActionIntent,
+        val source: Source,
+        val alternative: ActionIntent? = null,
+    ) : Interpretation()
 
     data class NotUnderstood(val reason: String, val cause: Exception? = null) : Interpretation()
 
@@ -46,8 +51,10 @@ class CommandInterpreter(private val askServer: ((String) -> String)?) {
         now: ZonedDateTime = ZonedDateTime.now(),
         open: Interpretation.Asks? = null,
     ): Interpretation {
-        val action = open?.question?.answer(text) ?: PhoneRules.parse(text, now)
-        if (action != null) return Interpretation.Understood(action, Interpretation.Source.PHONE)
+        open?.question?.answer(text)?.let { return Interpretation.Understood(it, Interpretation.Source.PHONE) }
+        PhoneRules.parse(text, now)?.let {
+            return Interpretation.Understood(it, Interpretation.Source.PHONE, PhoneRules.alternative(text, now))
+        }
         PhoneRules.question(text, now)?.let { return Interpretation.Asks(it) }
         // A reply that settles nothing is no command for the server either.
         if (open != null) return open.unanswered()

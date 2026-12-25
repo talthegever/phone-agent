@@ -12,8 +12,7 @@ internal object ReminderRule {
         val verb = s.lower.first()
         if (verb == "remind") {
             if (!isRemindMe(s, 0)) return null
-            val at = afterRemindMe(s)
-            return if (s.lower.getOrNull(at) == "to") titleFirst(s, at + 1, now) else timeFirst(s, at, now, false)
+            return if (s.lower.getOrNull(2) == "to") titleFirst(s, 3, now) else timeFirst(s, 2, now, false)
         }
         if (verb !in VERBS) return null
         var at = if (s.lower.getOrNull(1) == "a") 2 else 1
@@ -26,19 +25,6 @@ internal object ReminderRule {
 
     private fun isRemindMe(s: Sentence, at: Int): Boolean =
         s.lower.getOrNull(at) == "remind" && s.lower.getOrNull(at + 1) == "me"
-
-    /**
-     * The index after the opening "remind me". A false start is transcribed as
-     * it was said, so "remind me (to) remind me ..." counts as one opening.
-     */
-    private fun afterRemindMe(s: Sentence): Int {
-        var at = 2
-        while (true) {
-            val next = if (s.lower.getOrNull(at) == "to") at + 1 else at
-            if (!isRemindMe(s, next)) return at
-            at = next + 2
-        }
-    }
 
     /** TITLE WHEN, from the word at [from]. */
     private fun titleFirst(s: Sentence, from: Int, now: ZonedDateTime): ActionIntent.CreateReminder? {
@@ -69,6 +55,8 @@ internal object ReminderRule {
     }
 
     private fun reminder(s: Sentence, from: Int, to: Int, time: OffsetDateTime): ActionIntent.CreateReminder? {
+        // "remind me to remind me to test": a false start, which Repeats takes out.
+        if (isRemindMe(s, from)) return null
         if (!Title.isSafe(s.lower.subList(from, to))) return null
         return ActionIntent.CreateReminder(Title.text(s.words.subList(from, to)), time)
     }

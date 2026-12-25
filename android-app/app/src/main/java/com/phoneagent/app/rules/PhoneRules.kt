@@ -31,17 +31,40 @@ object PhoneRules {
         ).split(" ").toSet()
     private val NOT_IN_A_CONTACT = NOT_IN_A_NAME + TimePhrase.NUMBER_WORDS.keys + setOf("the", "of", "zero")
 
-    fun parse(text: String, now: ZonedDateTime): ActionIntent? {
+    /**
+     * What [text] asks for. The sentence is read as it was heard, and only if no
+     * rule matches it, again with its repeats taken out one by one.
+     */
+    fun parse(text: String, now: ZonedDateTime): ActionIntent? = read(text, now) as? ActionIntent
+
+    /** The question to ask first, for a sentence that is clear except for am or pm. [parse] is null for it. */
+    fun question(text: String, now: ZonedDateTime): AmOrPm? = read(text, now) as? AmOrPm
+
+    /**
+     * For an app or a contact, the same command with a repeat taken out, or null.
+     * "open chrome chrome" could be a name, so it is only to be tried when nothing has it.
+     */
+    fun alternative(text: String, now: ZonedDateTime): ActionIntent? {
+        val first = parse(text, now)
+        if (first !is ActionIntent.OpenApp && first !is ActionIntent.Call) return null
+        return Repeats.versions(text)
+            .mapNotNull { match(it, now) }
+            .firstOrNull { it != first && it::class == first::class }
+    }
+
+    /** The first version of [text] that is a command or a question: an [ActionIntent] or an [AmOrPm]. */
+    private fun read(text: String, now: ZonedDateTime): Any? =
+        Repeats.versions(text).firstNotNullOfOrNull { version ->
+            match(version, now) ?: Sentence.of(version)?.let { EventRule.question(it, now) }
+        }
+
+    private fun match(text: String, now: ZonedDateTime): ActionIntent? {
         val sentence = Sentence.of(text) ?: return null
         return openOrClose(sentence)
             ?: call(sentence)
             ?: ReminderRule.match(sentence, now)
             ?: EventRule.match(sentence, now)
     }
-
-    /** The question to ask first, for a sentence that is clear except for am or pm. [parse] is null for it. */
-    fun question(text: String, now: ZonedDateTime): AmOrPm? =
-        Sentence.of(text)?.let { EventRule.question(it, now) }
 
     private fun openOrClose(sentence: Sentence): ActionIntent? {
         val verb = sentence.lower.first()

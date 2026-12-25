@@ -7,9 +7,12 @@ import android.net.Uri
 import android.provider.CalendarContract
 import com.phoneagent.app.diagnostics.AppLog
 import com.phoneagent.app.intent.ActionIntent
+import com.phoneagent.app.reminder.ClockAlarm
+import com.phoneagent.app.reminder.ClockApp
 import com.phoneagent.app.reminder.ReminderScheduler
 import com.phoneagent.app.resolver.AppResolver
 import com.phoneagent.app.resolver.ContactResolver
+import java.time.ZonedDateTime
 import java.util.TimeZone
 
 /**
@@ -27,6 +30,7 @@ class ActionExecutor(
     private val appResolver: AppResolver = AppResolver(context),
     private val contactResolver: ContactResolver = ContactResolver(context),
     private val reminderScheduler: ReminderScheduler = ReminderScheduler(context),
+    private val clockApp: ClockApp = ClockApp(context),
 ) {
     fun execute(action: ActionIntent): ExecutionResult = try {
         when (action) {
@@ -131,11 +135,27 @@ class ActionExecutor(
             return ExecutionResult.Failure("That time (${TimeText.format(action.time)}) has already passed.")
         }
 
+        val minute = ClockAlarm.minuteFor(action.time, ZonedDateTime.now())
+        if (minute != null) {
+            val alarm = "\"${action.title}\" for ${TimeText.format(minute.toOffsetDateTime())}"
+            when (clockApp.setAlarm(action.title, minute)) {
+                ClockApp.Outcome.SET -> return ExecutionResult.Success("Alarm set in the Clock app: $alarm.")
+                ClockApp.Outcome.SENT -> return ExecutionResult.Success(
+                    "Alarm sent to the Clock app: $alarm. Another alarm rings before it, so I couldn't check it was set.",
+                )
+                // A reminder must not be lost, so PhoneAgent keeps this one itself.
+                ClockApp.Outcome.NOT_SET -> Unit
+            }
+        }
+
         return if (reminderScheduler.schedule(action.title, action.time)) {
-            // Said because the Clock app is where the user looked for it.
+            val why = if (minute == null) {
+                "the Clock app only takes the next 24 hours"
+            } else {
+                "I couldn't see the alarm in the Clock app"
+            }
             ExecutionResult.Success(
-                "Reminder set: \"${action.title}\" for ${TimeText.format(action.time)}. " +
-                    "It will come as a notification, not in the Clock app.",
+                "Reminder set: \"${action.title}\" for ${TimeText.format(action.time)}. PhoneAgent will ring, as $why.",
             )
         } else {
             ExecutionResult.Failure("Couldn't schedule the reminder (exact-alarm permission missing?).")

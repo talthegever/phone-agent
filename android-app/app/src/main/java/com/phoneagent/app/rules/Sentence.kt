@@ -6,7 +6,7 @@ internal class Sentence private constructor(val words: List<String>, val lower: 
         private const val MAX_LENGTH = 200
 
         // \p{Z} covers the no-break spaces speech recognition writes inside times.
-        private val SPACES = Regex("[ \\t\\n\\r\\f\\x0B\\p{Z}]+")
+        val SPACES = Regex("[ \\t\\n\\r\\f\\x0B\\p{Z}]+")
         private val JOINERS = setOf("and", "then", "also", "plus", "&")
         /** The words that start a command. */
         val VERBS = setOf(

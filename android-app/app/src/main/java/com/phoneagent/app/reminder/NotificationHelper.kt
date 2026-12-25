@@ -3,6 +3,8 @@ package com.phoneagent.app.reminder
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
+import android.media.AudioAttributes
+import android.media.RingtoneManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -10,7 +12,10 @@ import com.phoneagent.app.R
 import com.phoneagent.app.diagnostics.AppLog
 
 object NotificationHelper {
-    const val CHANNEL_ID = "reminders"
+    const val CHANNEL_ID = "reminder_alarms"
+
+    /** Up to 1.1. A channel's sound can't be changed, so the one that rings is a new channel. */
+    private const val SILENT_CHANNEL_ID = "reminders"
 
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -21,7 +26,17 @@ object NotificationHelper {
             NotificationManager.IMPORTANCE_HIGH,
         ).apply {
             description = context.getString(R.string.reminder_channel_description)
+            // The alarm sound and the alarm volume, so a silenced phone still rings.
+            setSound(
+                RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM),
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ALARM)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build(),
+            )
+            enableVibration(true)
         }
+        manager.deleteNotificationChannel(SILENT_CHANNEL_ID)
         manager.createNotificationChannel(channel)
     }
 
@@ -32,6 +47,7 @@ object NotificationHelper {
             .setContentTitle(heading)
             .setContentText(title)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setAutoCancel(true)
             .build()
 

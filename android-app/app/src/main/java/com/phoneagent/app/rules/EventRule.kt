@@ -87,6 +87,8 @@ internal object EventRule {
         val bare = title.map { Title.bare(it) }
         // "a new event" names no event any more than "an event" does.
         val named = bare.dropWhile { it in FILLERS }.firstOrNull() ?: return null
+        // "add a add a dentist appointment": a false start, which Repeats takes out.
+        if (named == "set" || bare.any { it in VERBS }) return null
         if (named in NOT_FIRST || bare.any { it in ABOUT_AN_EVENT }) return null
         if (verbLength == 0 && bare.any { it in NEWS_ABOUT_AN_EVENT }) return null
         val isEvent = when {

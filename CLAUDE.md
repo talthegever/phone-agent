@@ -182,7 +182,8 @@ on-device, not mocked — mocking them would test the mocks. The model's
 checks the pipe (server → Ollama → schema-valid JSON), nothing more.
 
 ### 8. Fixed rules on the phone first, the model as fallback
-Agreed with the user and **built 2026-12-23, not yet tried on the phone**. The
+Agreed with the user and **built 2026-12-23, first tried on the phone
+2026-12-25**. The
 five actions are narrow enough that common phrasings can be recognised by plain
 Kotlin rules: instant, free, and working with no server. Only what no rule
 matches goes to the server.
@@ -212,6 +213,11 @@ Code: `rules/PhoneRules.parse(text, now) -> ActionIntent?`, called by
   midnight and 6 AM gets the question "1 AM or 1 PM?" (`rules/AmOrPm`). The
   phone asks because the server can't: its reply is one of 6 fixed intents.
   Reminders keep the "next 6 o'clock" default and are never asked about.
+- **Repeats** (user's decision, 2026-12-25): the sentence is tried as heard, and
+  only if that fails, again with words said twice in a row taken out
+  (`rules/Repeats`). A repeated number is left alone: "at 10 to 10 to call mom"
+  is 9:50, not 10:00. "open chrome chrome" matches a rule, so its second reading
+  is used only when no app or contact has the first name.
 - In `rules/`, write regex classes out (`[0-9]`, `[a-z]`, `\p{L}`). Android's
   engine reads `\b`, `\w` and `\d` as Unicode and the desktop JVM doesn't, so
   a passing JVM test wouldn't prove anything about the phone.
@@ -219,6 +225,20 @@ Code: `rules/PhoneRules.parse(text, now) -> ActionIntent?`, called by
 - The server may move off this PC (a VM or a friend's desktop). It has no
   authentication today; add it before it leaves the home LAN.
 - Message content may be sent to Claude when a feature needs it.
+
+### 9. A reminder is an alarm in the Clock app
+User's decision, 2026-12-25: that is where they look for it and how they expect
+it to behave. It replaces PhoneAgent's own notification where possible.
+
+- Android's `ACTION_SET_ALARM` takes an hour and a minute, never a date. So only
+  the next 24 hours go there (`reminder/ClockAlarm`); anything later would ring
+  on the wrong day. A later reminder stays PhoneAgent's own: a notification with
+  the alarm sound, which plays through once rather than until it is stopped.
+- The request returns no result, so `ClockApp` checks that the phone's next alarm
+  is the new one. If it isn't, PhoneAgent keeps the reminder itself, and if an
+  earlier alarm hides the answer the result line says it wasn't checked. Don't
+  report "set" unchecked: that was the CloseApp mistake (5b).
+- Clock alarms have no seconds: "in 2 minutes" goes to the nearest minute.
 
 ---
 

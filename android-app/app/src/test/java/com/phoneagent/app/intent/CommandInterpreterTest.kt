@@ -41,6 +41,24 @@ class CommandInterpreterTest {
     }
 
     @Test
+    fun `a repeated name comes with a second reading`() {
+        assertEquals(
+            Understood(ActionIntent.OpenApp("chrome chrome"), Source.PHONE, ActionIntent.OpenApp("chrome")),
+            interpret("open chrome chrome", askServer = null),
+        )
+    }
+
+    @Test
+    fun `a repeated reply answers the question`() {
+        val asks = interpret("add lunch at 1", askServer = null) as Asks
+
+        assertEquals(
+            Understood(asks.question.pm, Source.PHONE),
+            CommandInterpreter(null).interpret("PM. PM.", now, asks),
+        )
+    }
+
+    @Test
     fun `an unmatched sentence reaches the server verbatim`() {
         val asked = mutableListOf<String>()
 
